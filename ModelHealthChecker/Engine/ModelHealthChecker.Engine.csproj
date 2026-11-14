@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ModelHealthChecker.Tests" />
+    <InternalsVisibleTo Include="ModelHealthChecker.RevitChecks" />
   </ItemGroup>
 
   <!-- The engine must stay headless: fail the build if UI references ever creep in. -->

@@ -23,6 +23,21 @@ public enum IssueKind
 
     /// <summary>Another element of the same category has the same Mark.</summary>
     DuplicateMark,
+
+    /// <summary>Revit itself warns about the element (doc.GetWarnings()).</summary>
+    RevitWarning,
+
+    /// <summary>A CAD file imported into the model instead of linked.</summary>
+    ImportedCad,
+
+    /// <summary>An instance of an in-place family.</summary>
+    InPlaceFamily,
+
+    /// <summary>A room that exists but isn't placed in any plan.</summary>
+    UnplacedRoom,
+
+    /// <summary>A placed room with no area (not enclosed by bounding elements).</summary>
+    NotEnclosedRoom,
 }
 
 /// <summary>One finding about one element.</summary>

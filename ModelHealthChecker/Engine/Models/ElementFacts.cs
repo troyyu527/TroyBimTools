@@ -4,6 +4,8 @@ namespace ModelHealthChecker.Engine.Models;
 /// Everything the rule engine needs to know about one element, as plain data (no Revit types), so rules
 /// can be tested on snapshots without Revit. Type parameters live once in the element's TypeFacts.
 /// </summary>
+/// <param name="HasLocation">False when Revit gives the element no location (e.g. an unplaced room).</param>
+/// <param name="ImportKind">For CAD import instances: "imported" or "linked"; null for everything else.</param>
 public sealed record ElementFacts(
     long Id,
     string UniqueId,
@@ -14,7 +16,12 @@ public sealed record ElementFacts(
     string? TypeName,
     string? LevelName,
     bool IsInPlace,
-    IReadOnlyList<ParameterFact> Parameters);
+    IReadOnlyList<ParameterFact> Parameters,
+    bool HasLocation = true,
+    string? ImportKind = null);
+
+/// <summary>Who an element is, without its parameters (for elements named by a Revit warning).</summary>
+public sealed record ElementRef(long Id, string UniqueId, string Category, string? BuiltInCategory);
 
 /// <summary>An element type (family type, wall type, …) with its type parameters, shared by its instances.</summary>
 public sealed record TypeFacts(
@@ -39,8 +46,9 @@ public sealed record ParameterFact(
     string? DataType,
     bool IsReadOnly);
 
-/// <summary>One Revit warning (doc.GetWarnings()).</summary>
-public sealed record WarningFact(string Description, string Severity, IReadOnlyList<long> ElementIds);
+/// <summary>One Revit warning (doc.GetWarnings()) and the elements it names (failing and additional).</summary>
+/// <param name="Severity">Revit's FailureSeverity name: "Warning", "Error" or "DocumentCorruption".</param>
+public sealed record WarningFact(string Description, string Severity, IReadOnlyList<ElementRef> Elements);
 
 /// <summary>A snapshot of a model: the elements of the checked categories, their types, and all warnings.</summary>
 public sealed record ModelFacts(
@@ -52,5 +60,6 @@ public sealed record ModelFacts(
     IReadOnlyList<TypeFacts> Types,
     IReadOnlyList<WarningFact> Warnings)
 {
-    public const int CurrentSchemaVersion = 2;
+    /// <summary>3: elements have HasLocation and ImportKind; warnings name their elements (ElementRef).</summary>
+    public const int CurrentSchemaVersion = 3;
 }
