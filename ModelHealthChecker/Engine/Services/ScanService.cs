@@ -35,10 +35,56 @@ public sealed class ScanService
     }
 
     /// <summary>
+    /// Live mode (F9): re-checks only what changed. The changed and added elements (and every instance of a
+    /// changed type) get their issues recomputed; Revit warnings and duplicate Marks are recomputed whole,
+    /// because they depend on other elements and are cheap to read.
+    /// </summary>
+    public LiveDelta Recheck(Document doc, RuleSetParseResult rules, LiveChangeSet changes)
+    {
+        var watch = Stopwatch.StartNew();
+        RuleSet ruleSet = rules.RuleSet;
+        IReadOnlyList<BuiltInCategory> categories = CategoriesFor(ruleSet, new List<RuleProblem>());
+
+        var ids = new HashSet<long>();
+        foreach (long id in changes.Modified.Concat(changes.Added))
+        {
+            Element? element = doc.GetElement(new ElementId(id));
+            if (element is ElementType type && type.Category is not null)
+            {
+                ids.UnionWith(new FilteredElementCollector(doc).OfCategoryId(type.Category.Id).WhereElementIsNotElementType()
+                    .Where(e => e.GetTypeId() == type.Id).Select(e => e.Id.Value));
+            }
+            else if (element is not null)
+            {
+                ids.Add(id);
+            }
+        }
+
+        var (elements, types) = _elements.Read(doc, categories, ScanScope.Selection(ids.ToList()));
+        List<Issue> elementIssues = HealthCheck.Run(ruleSet with { DuplicateMarkCategories = Array.Empty<string>() },
+            elements, types, Array.Empty<WarningFact>()).Evaluation.Issues.ToList();
+
+        List<Issue> warningIssues = BuiltInChecks.Run(Array.Empty<ElementFacts>(), _warnings.Read(doc)).ToList();
+
+        List<BuiltInCategory> markCategories = ruleSet.DuplicateMarkCategories
+            .Select(n => Enum.TryParse(n, out BuiltInCategory c) ? c : (BuiltInCategory?)null)
+            .OfType<BuiltInCategory>().ToList();
+        List<Issue> duplicateMarks = new();
+        if (markCategories.Count > 0)
+        {
+            var (marked, markedTypes) = _elements.Read(doc, markCategories, ScanScope.WholeModel);
+            duplicateMarks = RuleEngine.Evaluate(ruleSet with { Rules = Array.Empty<Rule>() }, marked, markedTypes).Issues.ToList();
+        }
+
+        return new LiveDelta(ids, changes.Deleted.ToHashSet(), elementIssues, warningIssues, duplicateMarks,
+            changes.Added.Count, watch.ElapsedMilliseconds);
+    }
+
+    /// <summary>
     /// The categories to read: every rule's, the duplicate-Mark list, and Rooms (built-in room checks).
     /// A name Revit doesn't know is reported; its rules simply find no elements.
     /// </summary>
-    internal static IReadOnlyList<BuiltInCategory> CategoriesFor(RuleSet ruleSet, List<RuleProblem> problems)
+    public static IReadOnlyList<BuiltInCategory> CategoriesFor(RuleSet ruleSet, List<RuleProblem> problems)
     {
         var categories = new HashSet<BuiltInCategory> { BuiltInCategory.OST_Rooms };
         foreach (string name in ruleSet.Rules.Select(r => r.Category).Concat(ruleSet.DuplicateMarkCategories).Distinct())

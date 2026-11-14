@@ -24,7 +24,14 @@ public sealed class RevitUiActions : IRevitUiActions
         _scanner = scanner;
         _rules = rules;
         _defaultRulesPath = defaultRulesPath;
+        _updater = new LiveCheckUpdater(new AddInId(AddInGuid));
+        _updater.Changed += changes => ElementsChanged?.Invoke(changes);
     }
+
+    /// <summary>The add-in's id from ModelHealthChecker.addin (the updater is registered under it).</summary>
+    internal static readonly Guid AddInGuid = new("f1e25f5d-7466-497b-b1a3-bf9860178288");
+
+    private readonly LiveCheckUpdater _updater;
 
     public Task<ScanResult> ScanAsync(ScopeKind scope) =>
         _requests.Enqueue(app =>
@@ -119,6 +126,40 @@ public sealed class RevitUiActions : IRevitUiActions
             _log.Info($"Restored {count} element override(s) in \"{view.Name}\"");
             return new ColorResult(view.Name, count);
         });
+
+    public event Action<LiveChangeSet>? ElementsChanged;
+
+    public Task<bool> SetLiveModeAsync(bool on) =>
+        _requests.Enqueue(app =>
+        {
+            if (on)
+            {
+                IReadOnlyList<BuiltInCategory> categories = ScanService.CategoriesFor(_rules.Load(_defaultRulesPath).RuleSet, new List<RuleProblem>());
+                _updater.Register(categories);
+            }
+            else
+            {
+                _updater.Unregister();
+            }
+
+            _log.Info($"Live mode {(on ? "on" : "off")}; updater registered: {_updater.IsRegistered}");
+            return _updater.IsRegistered;
+        });
+
+    public Task<LiveDelta> RecheckAsync(LiveChangeSet changes) =>
+        _requests.Enqueue(app =>
+        {
+            LiveDelta delta = _scanner.Recheck(ActiveDocument(app), _rules.Load(_defaultRulesPath), changes);
+            _log.Info($"Live re-check: {delta.Rechecked.Count} element(s), {delta.Deleted.Count} deleted, {delta.DurationMs} ms; " +
+                      $"updater {_updater.LastExecuteMicroseconds:0} µs");
+            return delta;
+        });
+
+    /// <summary>Unregisters the live updater; called when Revit shuts down (an API context).</summary>
+    public void StopLive() => _updater.Unregister();
+
+    /// <summary>The updater's cost of the last edit, in microseconds (N4).</summary>
+    internal double LastUpdaterMicroseconds => _updater.LastExecuteMicroseconds;
 
     public Task<FixReport> FixAsync(FixPlan plan) =>
         _requests.Enqueue(app =>

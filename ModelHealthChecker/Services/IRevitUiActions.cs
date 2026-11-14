@@ -35,6 +35,15 @@ public interface IRevitUiActions
 
     /// <summary>Applies a fix plan in one undoable step (F6).</summary>
     Task<FixReport> FixAsync(FixPlan plan);
+
+    /// <summary>Raised on Revit's thread with the elements each transaction changed, while live mode is on (F9).</summary>
+    event Action<LiveChangeSet>? ElementsChanged;
+
+    /// <summary>Turns live mode on (registers the updater) or off (unregisters it); returns whether it is registered.</summary>
+    Task<bool> SetLiveModeAsync(bool on);
+
+    /// <summary>Re-checks the changed elements (F9).</summary>
+    Task<LiveDelta> RecheckAsync(LiveChangeSet changes);
 }
 
 /// <summary>Result of a view action; <paramref name="NeededTransaction"/> records what Revit 2025 required.</summary>

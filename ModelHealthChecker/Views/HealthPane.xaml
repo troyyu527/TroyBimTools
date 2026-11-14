@@ -47,6 +47,8 @@
             <TextBlock DockPanel.Dock="Left" Style="{StaticResource TitleText}" Text="Model Health Checker" VerticalAlignment="Center" />
             <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="Scan" Margin="6,0,0,0"
                     Command="{Binding ScanCommand}" />
+            <CheckBox DockPanel.Dock="Right" Content="Live" IsChecked="{Binding IsLiveMode}" VerticalAlignment="Center" Margin="8,0,0,0"
+                      ToolTip="Re-check elements as you edit them (after a whole-model scan)" />
             <ComboBox DockPanel.Dock="Right" Width="110" VerticalAlignment="Center"
                       ItemsSource="{Binding Scopes}" DisplayMemberPath="Label" SelectedValuePath="Kind"
                       SelectedValue="{Binding Scope}" ToolTip="What to scan" />
@@ -167,6 +169,9 @@
             <Button Style="{StaticResource SecondaryButton}" Content="Export .xlsx" Command="{Binding ExportCommand}" />
         </WrapPanel>
 
-        <TextBlock Grid.Row="6" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,2,0,0" />
+        <StackPanel Grid.Row="6" Margin="0,2,0,0">
+            <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" />
+            <TextBlock Text="{Binding LiveText}" Style="{StaticResource MutedText}" Foreground="{StaticResource OkBrush}" />
+        </StackPanel>
     </Grid>
 </Page>

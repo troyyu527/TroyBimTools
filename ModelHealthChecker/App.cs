@@ -59,7 +59,11 @@ public class App : IExternalApplication
         CreateRibbon(application);
     }
 
-    public Result OnShutdown(UIControlledApplication application) => Result.Succeeded;
+    public Result OnShutdown(UIControlledApplication application)
+    {
+        (UiActions as RevitUiActions)?.StopLive();
+        return Result.Succeeded;
+    }
 
     private static void CreateRibbon(UIControlledApplication application)
     {

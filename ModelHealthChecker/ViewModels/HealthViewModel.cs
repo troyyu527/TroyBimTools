@@ -31,6 +31,102 @@ public partial class HealthViewModel : ObservableObject
         Prompts = prompts;
         _report = report;
         _history = history;
+        _revit.ElementsChanged += OnElementsChanged;
+    }
+
+    /// <summary>How long live mode waits after an edit before re-checking, so a burst of edits is checked once.</summary>
+    internal TimeSpan LiveDelay { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    private LiveChangeSet _pending = LiveChangeSet.Empty;
+    private bool _recheckScheduled;
+    private bool _settingLiveMode;
+
+    [ObservableProperty]
+    private bool _isLiveMode;
+
+    [ObservableProperty]
+    private string _liveText = "";
+
+    /// <summary>Turning live mode on needs a whole-model scan to update; off unregisters the updater.</summary>
+    partial void OnIsLiveModeChanged(bool value)
+    {
+        if (_settingLiveMode)
+        {
+            return;
+        }
+
+        if (value && LastScan?.Scope != "model")
+        {
+            _settingLiveMode = true;
+            IsLiveMode = false;
+            _settingLiveMode = false;
+            LiveText = "Live mode needs a whole-model scan first.";
+            return;
+        }
+
+        _ = SetLiveModeAsync(value);
+    }
+
+    private async Task SetLiveModeAsync(bool on)
+    {
+        try
+        {
+            bool registered = await _revit.SetLiveModeAsync(on);
+            LiveText = registered ? "Live: edits are checked as you work." : "";
+        }
+        catch (Exception ex)
+        {
+            _settingLiveMode = true;
+            IsLiveMode = false;
+            _settingLiveMode = false;
+            LiveText = "Live mode failed: " + ex.Message;
+        }
+    }
+
+    /// <summary>Called on Revit's thread by the updater: collect, then re-check once after a short pause.</summary>
+    private void OnElementsChanged(LiveChangeSet changes)
+    {
+        if (!IsLiveMode || LastScan is null)
+        {
+            return;
+        }
+
+        _pending = _pending.Then(changes);
+        if (!_recheckScheduled)
+        {
+            _recheckScheduled = true;
+            _ = RecheckLaterAsync();
+        }
+    }
+
+    /// <summary>Runs the pending re-check now (also what the delayed re-check calls).</summary>
+    internal async Task RecheckPendingAsync()
+    {
+        LiveChangeSet changes = _pending;
+        _pending = LiveChangeSet.Empty;
+        _recheckScheduled = false;
+        if (changes.IsEmpty || LastScan is null)
+        {
+            return;
+        }
+
+        try
+        {
+            LiveDelta delta = await _revit.RecheckAsync(changes);
+            ShowScan(LiveMerge.Apply(LastScan, delta));
+            int touched = delta.Rechecked.Count + delta.Deleted.Count;
+            LiveText = $"Live: re-checked {touched} element(s) at {DateTime.Now:HH:mm:ss} ({delta.DurationMs} ms).";
+        }
+        catch (Exception ex)
+        {
+            LiveText = "Live re-check failed: " + ex.Message;
+        }
+    }
+
+    private async Task RecheckLaterAsync()
+    {
+        await Task.Delay(LiveDelay);
+        await RecheckPendingAsync();
     }
 
     /// <summary>Settable so the unattended in-Revit checks can answer the questions.</summary>
@@ -114,17 +210,30 @@ public partial class HealthViewModel : ObservableObject
     private async Task<string> ScanAndShowAsync()
     {
         ScanResult result = await _revit.ScanAsync(Scope);
-        LastScan = result;
-        _allRows = result.Issues.Select(i => new IssueRowViewModel(i)).ToList();
-        ApplyFilter();
-        NotifyActionsChanged();
+        ShowScan(result);
         UpdateHistory(result);
+        if (IsLiveMode && result.Scope != "model")
+        {
+            IsLiveMode = false; // live updates only make sense on a whole-model result
+        }
 
         string seconds = (result.DurationMs / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
         Summary = $"Scan complete ({result.Scope}): {result.Issues.Count} issues in {result.ElementCount} elements, {seconds} s";
         return result.RuleProblems.Count == 0
             ? $"Rules: {result.RuleSetName} {result.RuleSetVersion}."
             : $"{result.RuleProblems.Count} rule problem(s): " + string.Join(" | ", result.RuleProblems.Take(3).Select(p => p.Message));
+    }
+
+    /// <summary>Shows a scan result: rows (keeping the filters and the ticks of issues still present), counts, score.</summary>
+    private void ShowScan(ScanResult result)
+    {
+        var ticked = Rows.Concat(_allRows).Where(r => r.IsChecked).Select(r => (r.Issue.RuleId, r.ElementId, r.Issue.Kind)).ToHashSet();
+        LastScan = result;
+        _allRows = result.Issues.Select(i => new IssueRowViewModel(i) { IsChecked = ticked.Contains((i.RuleId, i.ElementId, i.Kind)) }).ToList();
+        ApplyFilter();
+        NotifyActionsChanged();
+        OnPropertyChanged(nameof(CountsText));
+        OnPropertyChanged(nameof(ScoreText));
     }
 
     /// <summary>Adds the scan to the model's history and shows the trend of this scope (F8).</summary>
