@@ -1,5 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using ModelHealthChecker.Engine.Models;
+using ModelHealthChecker.Engine.Services;
 using TroyBimTools.Common;
 
 namespace ModelHealthChecker.Services;
@@ -9,12 +11,34 @@ public sealed class RevitUiActions : IRevitUiActions
 {
     private readonly RevitRequestHandler _requests;
     private readonly FileLog _log;
+    private readonly ScanService _scanner;
+    private readonly RuleStore _rules;
+    private readonly string _defaultRulesPath;
+    private readonly ViewColorizer _colorizer = new();
 
-    public RevitUiActions(RevitRequestHandler requests, FileLog log)
+    public RevitUiActions(RevitRequestHandler requests, FileLog log, ScanService scanner, RuleStore rules, string defaultRulesPath)
     {
         _requests = requests;
         _log = log;
+        _scanner = scanner;
+        _rules = rules;
+        _defaultRulesPath = defaultRulesPath;
     }
+
+    public Task<ScanResult> ScanAsync(ScopeKind scope) =>
+        _requests.Enqueue(app =>
+        {
+            UIDocument uiDoc = ActiveUiDocument(app);
+            ScanScope scanScope = scope switch
+            {
+                ScopeKind.ActiveView => ScanScope.View(uiDoc.ActiveView.Id.Value, uiDoc.ActiveView.Name),
+                ScopeKind.Selection => ScanScope.Selection(uiDoc.Selection.GetElementIds().Select(id => id.Value).ToList()),
+                _ => ScanScope.WholeModel,
+            };
+            ScanResult result = _scanner.Scan(uiDoc.Document, _rules.Load(_defaultRulesPath), scanScope);
+            _log.Info($"Scan {result.Scope}: {result.Issues.Count} issues, score {result.Score}, {result.DurationMs} ms");
+            return result;
+        });
 
     public Task<IReadOnlyList<long>> GetElementIdsAsync(string builtInCategory, int max) =>
         _requests.Enqueue<IReadOnlyList<long>>(app =>
@@ -29,21 +53,41 @@ public sealed class RevitUiActions : IRevitUiActions
                 .ToList();
         });
 
-    public Task LocateAsync(IReadOnlyCollection<long> elementIds) =>
+    public Task<LocateResult> LocateAsync(IReadOnlyCollection<long> elementIds) =>
         _requests.Enqueue(app =>
         {
             UIDocument uiDoc = ActiveUiDocument(app);
-            List<ElementId> ids = ToIds(elementIds);
+            Document doc = uiDoc.Document;
+            List<ElementId> ids = ToIds(elementIds).Where(id => doc.GetElement(id) is not null).ToList();
+            if (ids.Count == 0)
+            {
+                return new LocateResult(LocateOutcome.NotFound, uiDoc.ActiveView.Name, 0);
+            }
+
             uiDoc.Selection.SetElementIds(ids);
-            uiDoc.ShowElements(ids);
-            return true;
+            if (ViewColorizer.VisibleIds(uiDoc.ActiveView, elementIds).Count > 0)
+            {
+                // Shown in this view, so Revit zooms without asking (Step 1 finding: it asks otherwise).
+                uiDoc.ShowElements(ids);
+                return new LocateResult(LocateOutcome.Shown, uiDoc.ActiveView.Name, ids.Count);
+            }
+
+            View? other = ViewShowing(doc, ids, elementIds);
+            if (other is null)
+            {
+                return new LocateResult(LocateOutcome.NotInAnyView, uiDoc.ActiveView.Name, ids.Count);
+            }
+
+            uiDoc.RequestViewChange(other); // Revit switches after this request returns; the pane asks again.
+            _log.Info($"Locate: switching to \"{other.Name}\" for {ids.Count} element(s)");
+            return new LocateResult(LocateOutcome.SwitchedView, other.Name, ids.Count);
         });
 
     public Task<ViewActionResult> IsolateAsync(IReadOnlyCollection<long> elementIds) =>
         _requests.Enqueue(app =>
         {
             View view = ActiveUiDocument(app).ActiveView;
-            List<ElementId> ids = ToIds(elementIds);
+            List<ElementId> ids = ToIds(elementIds).Where(id => view.Document.GetElement(id) is not null).ToList();
             bool neededTransaction = RunViewChange(view, "Isolate issues", () => view.IsolateElementsTemporary(ids));
             return new ViewActionResult(view.Name, neededTransaction);
         });
@@ -56,6 +100,38 @@ public sealed class RevitUiActions : IRevitUiActions
                 () => view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate));
             return new ViewActionResult(view.Name, neededTransaction);
         });
+
+    public Task<ColorResult> ColorAsync(IReadOnlyDictionary<long, Severity> worstSeverity) =>
+        _requests.Enqueue(app =>
+        {
+            View view = ActiveUiDocument(app).ActiveView;
+            int count = _colorizer.Apply(view, worstSeverity);
+            _log.Info($"Colored {count} element(s) in \"{view.Name}\"");
+            return new ColorResult(view.Name, count);
+        });
+
+    public Task<ColorResult> ClearColorsAsync() =>
+        _requests.Enqueue(app =>
+        {
+            View view = ActiveUiDocument(app).ActiveView;
+            int count = _colorizer.Clear(view);
+            _log.Info($"Restored {count} element override(s) in \"{view.Name}\"");
+            return new ColorResult(view.Name, count);
+        });
+
+    /// <summary>
+    /// A view that shows the elements: a floor plan of the first element's level, else any 3D view. Views
+    /// that aren't templates and can be opened only.
+    /// </summary>
+    private static View? ViewShowing(Document doc, IReadOnlyList<ElementId> ids, IReadOnlyCollection<long> rawIds)
+    {
+        ElementId levelId = doc.GetElement(ids[0]).LevelId;
+        IEnumerable<View> plans = new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
+            .Where(v => !v.IsTemplate && v.ViewType == ViewType.FloorPlan && v.GenLevel?.Id == levelId);
+        IEnumerable<View> threeD = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>()
+            .Where(v => !v.IsTemplate && !v.IsPerspective);
+        return plans.Concat(threeD).FirstOrDefault(v => ViewColorizer.VisibleIds(v, rawIds).Count > 0);
+    }
 
     /// <summary>
     /// Temporary hide/isolate changes the view, so Revit 2025 requires a transaction (proved in the

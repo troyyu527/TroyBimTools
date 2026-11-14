@@ -1,3 +1,5 @@
+using ModelHealthChecker.Engine.Models;
+
 namespace ModelHealthChecker.Services;
 
 /// <summary>
@@ -6,18 +8,51 @@ namespace ModelHealthChecker.Services;
 /// </summary>
 public interface IRevitUiActions
 {
+    /// <summary>Scans the active document with the rules, in the scope (active view or selection read from Revit).</summary>
+    Task<ScanResult> ScanAsync(ScopeKind scope);
+
     /// <summary>IDs of up to <paramref name="max"/> elements of a category in the active document.</summary>
     Task<IReadOnlyList<long>> GetElementIdsAsync(string builtInCategory, int max);
 
-    /// <summary>Selects the elements and zooms the active view to them.</summary>
-    Task LocateAsync(IReadOnlyCollection<long> elementIds);
+    /// <summary>
+    /// Selects the elements and zooms to them if the active view shows them. Otherwise it opens a view that
+    /// does (a plan of their level, else a 3D view) and returns SwitchedView: ask again to zoom there.
+    /// </summary>
+    Task<LocateResult> LocateAsync(IReadOnlyCollection<long> elementIds);
 
     /// <summary>Temporarily isolates the elements in the active view.</summary>
     Task<ViewActionResult> IsolateAsync(IReadOnlyCollection<long> elementIds);
 
     /// <summary>Ends temporary hide/isolate in the active view.</summary>
     Task<ViewActionResult> ResetIsolationAsync();
+
+    /// <summary>Colors each element in the active view by its worst severity, remembering its own overrides.</summary>
+    Task<ColorResult> ColorAsync(IReadOnlyDictionary<long, Severity> worstSeverity);
+
+    /// <summary>Puts back the overrides the elements had before Color, in the active view.</summary>
+    Task<ColorResult> ClearColorsAsync();
 }
 
 /// <summary>Result of a view action; <paramref name="NeededTransaction"/> records what Revit 2025 required.</summary>
 public sealed record ViewActionResult(string ViewName, bool NeededTransaction);
+
+/// <summary>What Locate did.</summary>
+public enum LocateOutcome
+{
+    /// <summary>Selected and zoomed in the active view.</summary>
+    Shown,
+
+    /// <summary>Selected; Revit is switching to <see cref="LocateResult.ViewName"/>, which shows them.</summary>
+    SwitchedView,
+
+    /// <summary>Selected, but no plan or 3D view shows them (e.g. an unplaced room).</summary>
+    NotInAnyView,
+
+    /// <summary>None of the elements exists any more (deleted since the scan).</summary>
+    NotFound,
+}
+
+public sealed record LocateResult(LocateOutcome Outcome, string ViewName, int Found);
+
+/// <summary>How many elements were colored or restored, in which view.</summary>
+public sealed record ColorResult(string ViewName, int Elements);

@@ -1,5 +1,7 @@
+using System.IO;
 using Autodesk.Revit.UI;
 using ModelHealthChecker.Commands;
+using ModelHealthChecker.Engine.Services;
 using ModelHealthChecker.Services;
 using ModelHealthChecker.ViewModels;
 using ModelHealthChecker.Views;
@@ -19,6 +21,9 @@ public class App : IExternalApplication
     internal FileLog Log { get; private set; } = null!;
     internal RevitRequestHandler Requests { get; private set; } = null!;
     internal IRevitUiActions UiActions { get; private set; } = null!;
+
+    /// <summary>The pane's view model (the in-Revit checks drive the pane through it, like a user would).</summary>
+    internal HealthViewModel PaneViewModel { get; private set; } = null!;
 
     public Result OnStartup(UIControlledApplication application)
     {
@@ -43,9 +48,12 @@ public class App : IExternalApplication
     private void Compose(UIControlledApplication application)
     {
         Requests = RevitRequestHandler.Create();
-        UiActions = new RevitUiActions(Requests, Log);
+        string folder = Path.GetDirectoryName(typeof(App).Assembly.Location)!;
+        UiActions = new RevitUiActions(Requests, Log, new ScanService(new RevitElementReader(), new RevitWarningReader()),
+            new RuleStore(), RuleStore.DefaultRulesPath(folder));
 
-        var pane = new HealthPane { DataContext = new HealthViewModel(UiActions) };
+        PaneViewModel = new HealthViewModel(UiActions);
+        var pane = new HealthPane { DataContext = PaneViewModel };
         application.RegisterDockablePane(HealthPaneProvider.PaneId, PanelName, new HealthPaneProvider(pane));
 
         CreateRibbon(application);

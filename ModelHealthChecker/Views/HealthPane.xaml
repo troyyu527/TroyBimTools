@@ -1,4 +1,4 @@
-<!-- The Health Checker's dockable pane. Step 1: spike buttons that prove the ExternalEvent path. -->
+<!-- The Health Checker's dockable pane: scan, the issue list with filters, and the view actions. -->
 <Page x:Class="ModelHealthChecker.Views.HealthPane"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -8,21 +8,141 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/TroyBimTools.Common;component/Themes/Controls.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <SolidColorBrush x:Key="CriticalBrush" Color="#DC2626" />
+            <SolidColorBrush x:Key="WarningDotBrush" Color="#F59E0B" />
+            <SolidColorBrush x:Key="InfoBrush" Color="#2563EB" />
+
+            <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+                <Setter Property="Background" Value="{StaticResource SubtleSurfaceBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            </Style>
+
+            <Style x:Key="LinkButton" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <TextBlock Text="{TemplateBinding Content}" TextDecorations="Underline" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Page.Resources>
 
-    <StackPanel Margin="12">
-        <TextBlock Style="{StaticResource TitleText}" Text="Model Health Checker" />
-        <TextBlock Style="{StaticResource MutedText}" Margin="0,2,0,12"
-                   Text="Connection check: these buttons run through Revit's ExternalEvent." />
-        <WrapPanel>
-            <Button Style="{StaticResource ActionButton}" Content="Count walls" Command="{Binding CountWallsCommand}" />
-            <Button Style="{StaticResource ActionButton}" Content="Locate a wall" Command="{Binding LocateFirstWallCommand}" />
-            <Button Style="{StaticResource ActionButton}" Content="Isolate 10 walls" Command="{Binding IsolateWallsCommand}" />
-            <Button Style="{StaticResource ActionButton}" Content="Reset" Command="{Binding ResetIsolationCommand}" />
-        </WrapPanel>
-        <Border Margin="0,8,0,0" Padding="8" Background="{StaticResource SubtleSurfaceBrush}" CornerRadius="3">
-            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" />
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />  <!-- title + scope + scan -->
+            <RowDefinition Height="Auto" />  <!-- summary -->
+            <RowDefinition Height="Auto" />  <!-- filters -->
+            <RowDefinition Height="*" />     <!-- grid -->
+            <RowDefinition Height="Auto" />  <!-- counts -->
+            <RowDefinition Height="Auto" />  <!-- actions -->
+            <RowDefinition Height="Auto" />  <!-- status -->
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" LastChildFill="False">
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource TitleText}" Text="Model Health Checker" VerticalAlignment="Center" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="Scan" Margin="6,0,0,0"
+                    Command="{Binding ScanCommand}" />
+            <ComboBox DockPanel.Dock="Right" Width="110" VerticalAlignment="Center"
+                      ItemsSource="{Binding Scopes}" DisplayMemberPath="Label" SelectedValuePath="Kind"
+                      SelectedValue="{Binding Scope}" ToolTip="What to scan" />
+        </DockPanel>
+
+        <Border Grid.Row="1" Margin="0,8,0,0" Padding="8,6" Background="{StaticResource SubtleSurfaceBrush}" CornerRadius="3">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0" ToolTip="Share of checked elements without critical or warning issues (a warning counts half)">
+                    <TextBlock Text="{Binding ScoreText}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Right"
+                               Foreground="{StaticResource AccentBrush}" />
+                    <TextBlock Text="score" Style="{StaticResource MutedText}" HorizontalAlignment="Right" />
+                </StackPanel>
+                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" />
+            </DockPanel>
         </Border>
-    </StackPanel>
+
+        <DockPanel Grid.Row="2" Margin="0,8,0,4">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox Content="Critical" IsChecked="{Binding ShowCritical}" Margin="0,0,8,0" />
+                <CheckBox Content="Warning" IsChecked="{Binding ShowWarning}" Margin="0,0,8,0" />
+                <CheckBox Content="Info" IsChecked="{Binding ShowInfo}" Margin="0,0,8,0" />
+                <TextBlock Text="Search" Style="{StaticResource MutedText}" Margin="4,0,6,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search id, category, parameter, problem, family, type" />
+        </DockPanel>
+
+        <DataGrid x:Name="IssueGrid" Grid.Row="3" ItemsSource="{Binding Rows}" AutoGenerateColumns="False"
+                  CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" SelectionMode="Single"
+                  GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{StaticResource BorderBrush}"
+                  BorderBrush="{StaticResource BorderBrush}" RowHeaderWidth="0"
+                  EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Setter Property="ToolTip" Value="{Binding Detail}" />
+                </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="" Width="26" CanUserSort="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="ID" Binding="{Binding ElementId}" IsReadOnly="True" />
+                <DataGridTextColumn Header="Category" Binding="{Binding Category}" IsReadOnly="True" />
+                <DataGridTextColumn Header="Parameter" Binding="{Binding Parameter}" IsReadOnly="True" />
+                <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="*">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="TextWrapping" Value="Wrap" />
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTemplateColumn Header="Severity" SortMemberPath="Severity">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="Dot" Width="9" Height="9" Margin="0,0,5,0" Fill="{StaticResource InfoBrush}" />
+                                <TextBlock Text="{Binding SeverityText}" />
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding SeverityText}" Value="Critical">
+                                    <Setter TargetName="Dot" Property="Fill" Value="{StaticResource CriticalBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding SeverityText}" Value="Warning">
+                                    <Setter TargetName="Dot" Property="Fill" Value="{StaticResource WarningDotBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="" CanUserSort="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource LinkButton}" Content="Locate" Margin="4,0"
+                                    Command="{Binding DataContext.LocateCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                    CommandParameter="{Binding}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <DockPanel Grid.Row="4" Margin="0,6,0,4">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding ShownText}" Style="{StaticResource MutedText}" />
+            <TextBlock Text="{Binding CountsText}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+        </DockPanel>
+
+        <WrapPanel Grid.Row="5" ToolTip="Isolate and Color act on the ticked issues, or on every issue shown when none is ticked">
+            <Button Style="{StaticResource ActionButton}" Content="Isolate" Command="{Binding IsolateCommand}" />
+            <Button Style="{StaticResource SecondaryButton}" Content="Reset" Command="{Binding ResetIsolationCommand}" />
+            <Button Style="{StaticResource ActionButton}" Content="Color in view" Command="{Binding ColorCommand}" />
+            <Button Style="{StaticResource SecondaryButton}" Content="Clear colors" Command="{Binding ClearColorsCommand}" />
+        </WrapPanel>
+
+        <TextBlock Grid.Row="6" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,2,0,0" />
+    </Grid>
 </Page>
