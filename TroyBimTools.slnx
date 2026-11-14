@@ -2,4 +2,5 @@
   <Folder Name="/Common/">
     <Project Path="Common/TroyBimTools.Common.csproj" />
   </Folder>
+  <Project Path="ModelHealthChecker/ModelHealthChecker.csproj" />
 </Solution>

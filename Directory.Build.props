@@ -12,5 +12,7 @@
     <Company>Troy BIM Tools</Company>
     <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
     <RevitInstallDir>C:\Program Files\Autodesk\Revit 2025\</RevitInstallDir>
+    <!-- Each project folder has a local-only .ai/ folder (tests, notes, test data): never compile it. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);.ai/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Model Health Checker</Name>
+    <Assembly>ModelHealthChecker.dll</Assembly>
+    <AddInId>f1e25f5d-7466-497b-b1a3-bf9860178288</AddInId>
+    <FullClassName>ModelHealthChecker.App</FullClassName>
+    <VendorId>TroyBimTools</VendorId>
+    <VendorDescription>Troy Yu</VendorDescription>
+  </AddIn>
+</RevitAddIns>

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseRevitUI>true</UseRevitUI>
+    <RootNamespace>ModelHealthChecker</RootNamespace>
+    <!-- Where Revit 2025 looks for per-user add-in manifests. -->
+    <RevitAddinsDir>$(APPDATA)\Autodesk\Revit\Addins\2025\</RevitAddinsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Common\TroyBimTools.Common.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModelHealthChecker.Tests" />
+  </ItemGroup>
+
+  <!--
+    Dev only: after a Debug build, put a copy of the manifest into Revit's add-in folder,
+    pointing at the DLL just built. Close Revit before building: Revit locks the DLL.
+  -->
+  <Target Name="InstallDevManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <Copy SourceFiles="ModelHealthChecker.addin" DestinationFolder="$(RevitAddinsDir)" />
+    <XmlPoke XmlInputPath="$(RevitAddinsDir)ModelHealthChecker.addin"
+             Query="/RevitAddIns/AddIn/Assembly"
+             Value="$(TargetPath)" />
+    <Message Importance="high" Text="Dev manifest: $(RevitAddinsDir)ModelHealthChecker.addin -> $(TargetPath)" />
+  </Target>
+
+  <Target Name="RemoveDevManifest" AfterTargets="Clean">
+    <Delete Files="$(RevitAddinsDir)ModelHealthChecker.addin" />
+  </Target>
+
+</Project>
