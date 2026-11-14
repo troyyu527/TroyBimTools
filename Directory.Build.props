@@ -1,0 +1,16 @@
+<Project>
+  <!--
+    Shared by every .NET project in this repository.
+    Revit references are in Directory.Build.targets: it is read after each project file,
+    so it can see the project's UseRevitAPI / UseRevitUI settings.
+  -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.1.0</Version>
+    <Authors>Troy Yu</Authors>
+    <Company>Troy BIM Tools</Company>
+    <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
+    <RevitInstallDir>C:\Program Files\Autodesk\Revit 2025\</RevitInstallDir>
+  </PropertyGroup>
+</Project>

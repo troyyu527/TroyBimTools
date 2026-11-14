@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Code shared by the four Revit add-ins. Nothing project-specific goes here. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseRevitUI>true</UseRevitUI>
+    <RootNamespace>TroyBimTools.Common</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TroyBimTools.Common.Tests" />
+  </ItemGroup>
+
+</Project>

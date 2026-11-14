@@ -1,0 +1,33 @@
+<Project>
+  <!--
+    Revit 2025 references. A project opts in:
+      UseRevitAPI = true  -> RevitAPI.dll (engines, the Design Automation bundle)
+      UseRevitUI  = true  -> RevitAPI.dll and RevitAPIUI.dll (add-ins, Common)
+    Revit loads its own copies, so they are never copied to the output,
+    unless a test project sets RevitCopyLocal = true.
+  -->
+  <PropertyGroup Condition="'$(UseRevitAPI)' == 'true' Or '$(UseRevitUI)' == 'true'">
+    <RevitCopyLocal Condition="'$(RevitCopyLocal)' == ''">false</RevitCopyLocal>
+    <!--
+      RevitAPI.dll was built against newer servicing versions of Microsoft.VisualBasic and System.Drawing
+      than the .NET 8 reference pack, which gives MSB3277 on every build. Revit supplies both at runtime,
+      so it is shown as a message in Revit projects only. Real package clashes are checked in Revit
+      (session A) and by NuGet's own restore warnings.
+    -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UseRevitAPI)' == 'true' Or '$(UseRevitUI)' == 'true'">
+    <Reference Include="RevitAPI">
+      <HintPath>$(RevitInstallDir)RevitAPI.dll</HintPath>
+      <Private>$(RevitCopyLocal)</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseRevitUI)' == 'true'">
+    <Reference Include="RevitAPIUI">
+      <HintPath>$(RevitInstallDir)RevitAPIUI.dll</HintPath>
+      <Private>$(RevitCopyLocal)</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

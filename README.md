@@ -1,0 +1,23 @@
+# Troy BIM Tools
+
+Revit 2025 add-ins and an Autodesk Platform Services (APS) app that show automation across the Revit API:
+parameters, sheets, dimensions, model checking, and running the same checking engine in the cloud.
+
+**Status:** in progress.
+
+| Project | What it does |
+|---------|--------------|
+| `ModelHealthChecker/` | Rule-based model checks with a dockable results pane, live checks and fixes |
+| `ParameterSyncPro/` | Round-trips element parameters to Excel with a preview before any change |
+| `AutoSheetGenerator/` | Creates sheets with title blocks and views from a list, and exports PDF/DWG |
+| `SmartAutoDimensioner/` | Places dimension strings for grids, walls and openings in the active view |
+| `BimHealthCloud/` | Web app: upload a model, view it in 3D and check it in the cloud with Design Automation |
+| `Common/` | Code shared by the add-ins |
+
+## Build
+
+Requires Revit 2025 installed (for `RevitAPI.dll`) and the .NET 8 SDK or newer.
+
+```
+dotnet build TroyBimTools.slnx
+```
