@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The health check engine: Revit API only, no UI. Used by the add-in and, later, by BIM Health Cloud's
+    Design Automation bundle (which has no RevitAPIUI and no WPF).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <UseRevitAPI>true</UseRevitAPI>
+    <RootNamespace>ModelHealthChecker.Engine</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModelHealthChecker.Tests" />
+  </ItemGroup>
+
+  <!-- The engine must stay headless: fail the build if UI references ever creep in. -->
+  <Target Name="CheckEngineHasNoUi" BeforeTargets="CoreCompile">
+    <Error Condition="'$(UseRevitUI)' == 'true' Or '$(UseWPF)' == 'true' Or '$(UseWindowsForms)' == 'true'"
+           Text="ModelHealthChecker.Engine must not use RevitAPIUI, WPF or Windows Forms." />
+    <Error Condition="'@(Reference->WithMetadataValue('Filename','RevitAPIUI'))' != ''"
+           Text="ModelHealthChecker.Engine must not reference RevitAPIUI." />
+  </Target>
+
+</Project>

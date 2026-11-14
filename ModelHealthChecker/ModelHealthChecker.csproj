@@ -5,16 +5,29 @@
     <UseWPF>true</UseWPF>
     <UseRevitUI>true</UseRevitUI>
     <RootNamespace>ModelHealthChecker</RootNamespace>
+    <!-- A plug-in: copy NuGet packages (CommunityToolkit.Mvvm, …) next to the DLL so Revit can load them. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
     <!-- Where Revit 2025 looks for per-user add-in manifests. -->
     <RevitAddinsDir>$(APPDATA)\Autodesk\Revit\Addins\2025\</RevitAddinsDir>
   </PropertyGroup>
 
+  <!-- Engine/ is its own project inside this folder; keep its files out of the add-in's compile. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Engine/**</DefaultItemExcludes>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Common\TroyBimTools.Common.csproj" />
+    <ProjectReference Include="Engine\ModelHealthChecker.Engine.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="ModelHealthChecker.Tests" />
+    <InternalsVisibleTo Include="ModelHealthChecker.RevitChecks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
   <!--
@@ -23,10 +36,8 @@
   -->
   <Target Name="InstallDevManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
     <Copy SourceFiles="ModelHealthChecker.addin" DestinationFolder="$(RevitAddinsDir)" />
-    <XmlPoke XmlInputPath="$(RevitAddinsDir)ModelHealthChecker.addin"
-             Query="/RevitAddIns/AddIn/Assembly"
-             Value="$(TargetPath)" />
-    <Message Importance="high" Text="Dev manifest: $(RevitAddinsDir)ModelHealthChecker.addin -> $(TargetPath)" />
+    <XmlPoke XmlInputPath="$(RevitAddinsDir)ModelHealthChecker.addin" Query="/RevitAddIns/AddIn/Assembly" Value="$(TargetPath)" />
+    <Message Importance="high" Text="Dev manifest: $(RevitAddinsDir)ModelHealthChecker.addin -&gt; $(TargetPath)" />
   </Target>
 
   <Target Name="RemoveDevManifest" AfterTargets="Clean">

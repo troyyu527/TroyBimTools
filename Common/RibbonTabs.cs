@@ -9,11 +9,14 @@ public static class RibbonTabs
     /// Creates the tab unless another Troy BIM Tools add-in already did.
     /// Revit has no "does this tab exist" call, and CreateRibbonTab throws for a name that exists.
     /// </summary>
-    public static void GetOrCreate(UIControlledApplication application, string tabName)
+    public static void GetOrCreate(UIControlledApplication application, string tabName) =>
+        GetOrCreate(application.CreateRibbonTab, tabName);
+
+    internal static void GetOrCreate(Action<string> createTab, string tabName)
     {
         try
         {
-            application.CreateRibbonTab(tabName);
+            createTab(tabName);
         }
         catch (Autodesk.Revit.Exceptions.ArgumentException)
         {
