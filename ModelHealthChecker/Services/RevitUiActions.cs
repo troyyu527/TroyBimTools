@@ -15,6 +15,7 @@ public sealed class RevitUiActions : IRevitUiActions
     private readonly RuleStore _rules;
     private readonly string _defaultRulesPath;
     private readonly ViewColorizer _colorizer = new();
+    private readonly RevitFixer _fixer = new();
 
     public RevitUiActions(RevitRequestHandler requests, FileLog log, ScanService scanner, RuleStore rules, string defaultRulesPath)
     {
@@ -117,6 +118,15 @@ public sealed class RevitUiActions : IRevitUiActions
             int count = _colorizer.Clear(view);
             _log.Info($"Restored {count} element override(s) in \"{view.Name}\"");
             return new ColorResult(view.Name, count);
+        });
+
+    public Task<FixReport> FixAsync(FixPlan plan) =>
+        _requests.Enqueue(app =>
+        {
+            FixReport report = _fixer.Apply(ActiveDocument(app), plan);
+            _log.Info($"{report.TransactionName}: {report.Applied.Count} write(s) applied, {report.Failed.Count} failed" +
+                      string.Concat(report.Failed.Select(f => $"; {f.Write.TargetId} {f.Write.ParameterName}: {f.Reason}")));
+            return report;
         });
 
     /// <summary>
