@@ -30,6 +30,11 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
+  <!-- The default rules ship next to the DLL (DefaultRules\default-rules.json); RuleStore reads them there. -->
+  <ItemGroup>
+    <None Update="DefaultRules\default-rules.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!--
     Dev only: after a Debug build, put a copy of the manifest into Revit's add-in folder,
     pointing at the DLL just built. Close Revit before building: Revit locks the DLL.

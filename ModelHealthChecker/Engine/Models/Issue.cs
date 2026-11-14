@@ -1,0 +1,51 @@
+namespace ModelHealthChecker.Engine.Models;
+
+/// <summary>What went wrong with an element.</summary>
+public enum IssueKind
+{
+    /// <summary>The element (or its type) doesn't have the parameter at all.</summary>
+    MissingParameter,
+
+    /// <summary>The parameter exists but is empty.</summary>
+    MissingValue,
+
+    /// <summary>The value doesn't match the rule's pattern.</summary>
+    InvalidFormat,
+
+    /// <summary>The value isn't in the rule's list.</summary>
+    NotAllowed,
+
+    /// <summary>The number is outside the rule's range.</summary>
+    OutOfRange,
+
+    /// <summary>A type rule on an element that has no type.</summary>
+    NoType,
+
+    /// <summary>Another element of the same category has the same Mark.</summary>
+    DuplicateMark,
+}
+
+/// <summary>One finding about one element.</summary>
+/// <param name="RuleId">The rule's id, or a built-in check's id such as "BUILTIN-DUPLICATE-MARK".</param>
+/// <param name="IsTypeParameter">True when the value lives on the type, so a fix changes every instance of it.</param>
+/// <param name="Value">The value found, as Revit shows it (null when missing).</param>
+/// <param name="Detail">Why it failed, with numbers and units, e.g. "0 mm (minimum 815 mm)".</param>
+/// <param name="FixValue">What "Fix selected" would write, or null when there is no fix.</param>
+public sealed record Issue(
+    string RuleId,
+    IssueKind Kind,
+    Severity Severity,
+    long ElementId,
+    string UniqueId,
+    string Category,
+    string? FamilyName,
+    string? TypeName,
+    string? LevelName,
+    long? TypeId,
+    string? ParameterName,
+    string? ParameterKey,
+    bool IsTypeParameter,
+    string? Value,
+    string Message,
+    string? Detail,
+    string? FixValue);

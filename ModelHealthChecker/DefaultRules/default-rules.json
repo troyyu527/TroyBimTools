@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "name": "Troy BIM Tools default rules",
+  "version": "1.0.0",
+  "duplicateMarkCategories": [ "OST_Doors", "OST_Windows" ],
+  "rules": [
+    {
+      "id": "WALL-FIRE-RATING",
+      "comment": "Revit keeps wall and door Fire Rating in the built-in parameter DOOR_FIRE_RATING (seen in the Snowdon Towers snapshot).",
+      "category": "OST_Walls",
+      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
+      "target": "type",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Wall type has no Fire Rating"
+    },
+    {
+      "id": "WALL-FIRE-RATING-VALUE",
+      "category": "OST_Walls",
+      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
+      "target": "type",
+      "check": { "kind": "allowedValues", "values": [ "NR", "1 HR", "2 HR", "3 HR", "4 HR" ] },
+      "severity": "warning",
+      "message": "Wall Fire Rating is not a standard value"
+    },
+    {
+      "id": "DOOR-FIRE-RATING",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
+      "target": "type",
+      "check": { "kind": "required" },
+      "severity": "critical",
+      "message": "Door type has no Fire Rating"
+    },
+    {
+      "id": "DOOR-FIRE-RATING-VALUE",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
+      "target": "type",
+      "check": { "kind": "allowedValues", "values": [ "NR", "20 MIN", "45 MIN", "60 MIN", "90 MIN", "180 MIN" ] },
+      "severity": "warning",
+      "message": "Door Fire Rating is not a standard value"
+    },
+    {
+      "id": "DOOR-MARK",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "critical",
+      "message": "Door has no Mark (door schedules need one)"
+    },
+    {
+      "id": "DOOR-WIDTH-MIN",
+      "comment": "Door type width is the built-in parameter FURNITURE_WIDTH in the sample families.",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "FURNITURE_WIDTH", "name": "Width" },
+      "target": "type",
+      "check": { "kind": "numericRange", "min": 815, "unit": "mm" },
+      "severity": "info",
+      "message": "Door narrower than 815 mm — check accessibility"
+    },
+    {
+      "id": "WINDOW-MARK",
+      "category": "OST_Windows",
+      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Window has no Mark"
+    },
+    {
+      "id": "ASSET-CODE-FORMAT",
+      "comment": "Only checked where the project has an Asset_Code parameter; elements without it are skipped.",
+      "category": "OST_Doors",
+      "parameter": { "name": "Asset_Code" },
+      "target": "instance",
+      "check": { "kind": "regex", "pattern": "^[A-Z]{2,3}-\\d{4}$" },
+      "severity": "info",
+      "message": "Asset_Code should look like DR-0001"
+    },
+    {
+      "id": "ROOM-DEPARTMENT",
+      "category": "OST_Rooms",
+      "parameter": { "builtIn": "ROOM_DEPARTMENT", "name": "Department" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "info",
+      "message": "Room has no Department",
+      "fix": { "value": "Unassigned" }
+    },
+    {
+      "id": "ROOM-AREA-MIN",
+      "category": "OST_Rooms",
+      "parameter": { "builtIn": "ROOM_AREA", "name": "Area" },
+      "target": "instance",
+      "check": { "kind": "numericRange", "min": 2, "unit": "m2" },
+      "severity": "warning",
+      "message": "Room smaller than 2 m² (not enclosed, or a sliver)"
+    }
+  ]
+}
