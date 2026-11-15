@@ -33,7 +33,8 @@ public sealed class RevitViewReader
         var grids = new List<GridInfo>();
         foreach (Grid grid in Visible<Grid>(doc, view, BuiltInCategory.OST_Grids))
         {
-            Curve curve = grid.Curve;
+            // The grid's ends as drawn in this view (bubbles moved in the view change them), else its model extents.
+            Curve curve = grid.GetCurvesInView(DatumExtentType.ViewSpecific, view).FirstOrDefault() ?? grid.Curve;
             grids.Add(new GridInfo(grid.Id.Value, grid.Name, Pt(curve.GetEndPoint(0)), Pt(curve.GetEndPoint(1)), curve is not Line));
         }
 

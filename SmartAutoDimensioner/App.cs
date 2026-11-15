@@ -49,7 +49,7 @@ public class App : IExternalApplication
     private void Compose(UIControlledApplication application)
     {
         Requests = RevitRequestHandler.Create();
-        Gateway = new RevitGateway(Requests, new RevitViewReader());
+        Gateway = new RevitGateway(Requests, new RevitViewReader(), new RevitDimensionWriter(new ReferenceFinder()));
 
         PaneViewModel = new DimensionViewModel(Gateway, Log.Info);
         var pane = new DimensionPane { DataContext = PaneViewModel };

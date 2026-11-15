@@ -7,4 +7,7 @@ public interface IRevitGateway
 {
     /// <summary>The active view: its kind and scale and the targets visible in it.</summary>
     Task<ViewSummary> ReadActiveViewAsync();
+
+    /// <summary>Plans and creates the strings for the ticked targets in the active plan view, as one undo (F7).</summary>
+    Task<RunReport> RunAsync(DimensionTargets targets, double offsetPaperMm);
 }
