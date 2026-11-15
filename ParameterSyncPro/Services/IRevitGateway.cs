@@ -1,3 +1,5 @@
+using ParameterSyncPro.Models;
+
 namespace ParameterSyncPro.Services;
 
 /// <summary>
@@ -6,6 +8,9 @@ namespace ParameterSyncPro.Services;
 /// </summary>
 public interface IRevitGateway
 {
-    /// <summary>How many elements (not types) the active document has in a category, e.g. "OST_Doors".</summary>
-    Task<int> CountElementsAsync(string builtInCategory);
+    /// <summary>The active document's model categories that have elements, with counts (F2).</summary>
+    Task<IReadOnlyList<CategoryInfo>> GetCategoriesAsync();
+
+    /// <summary>A category's instance and type parameters (F2), e.g. for "OST_Doors".</summary>
+    Task<IReadOnlyList<ParameterInfo>> GetParametersAsync(string builtInCategory);
 }

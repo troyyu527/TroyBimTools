@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using ParameterSyncPro.Models;
 using TroyBimTools.Common;
 
 namespace ParameterSyncPro.Services;
@@ -8,18 +9,19 @@ namespace ParameterSyncPro.Services;
 public sealed class RevitGateway : IRevitGateway
 {
     private readonly RevitRequestHandler _requests;
+    private readonly RevitModelReader _reader;
 
-    public RevitGateway(RevitRequestHandler requests)
+    public RevitGateway(RevitRequestHandler requests, RevitModelReader reader)
     {
         _requests = requests;
+        _reader = reader;
     }
 
-    public Task<int> CountElementsAsync(string builtInCategory) =>
-        _requests.Enqueue(app =>
-        {
-            var category = Enum.Parse<BuiltInCategory>(builtInCategory);
-            return new FilteredElementCollector(ActiveDocument(app)).OfCategory(category).WhereElementIsNotElementType().GetElementCount();
-        });
+    public Task<IReadOnlyList<CategoryInfo>> GetCategoriesAsync() =>
+        _requests.Enqueue(app => _reader.ReadCategories(ActiveDocument(app)));
+
+    public Task<IReadOnlyList<ParameterInfo>> GetParametersAsync(string builtInCategory) =>
+        _requests.Enqueue(app => _reader.ReadParameters(ActiveDocument(app), Enum.Parse<BuiltInCategory>(builtInCategory)));
 
     private static Document ActiveDocument(UIApplication app) =>
         app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");

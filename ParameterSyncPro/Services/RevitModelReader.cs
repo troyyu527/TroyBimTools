@@ -17,6 +17,43 @@ public sealed class RevitModelReader
         BuiltInCategory.OST_PlumbingFixtures,
     };
 
+    /// <summary>
+    /// The model categories that have elements, with their counts, by name (F2). Only categories that can
+    /// take bound parameters are listed: those are the ones whose parameters can be synced.
+    /// </summary>
+    public IReadOnlyList<CategoryInfo> ReadCategories(Document doc) =>
+        new FilteredElementCollector(doc).WhereElementIsNotElementType()
+            .Where(e => e.Category is { CategoryType: CategoryType.Model, AllowsBoundParameters: true } c
+                        && c.BuiltInCategory != BuiltInCategory.INVALID)
+            .GroupBy(e => e.Category!.BuiltInCategory)
+            .Select(g => new CategoryInfo(g.Key.ToString(), g.First().Category!.Name, g.Count()))
+            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>Every instance parameter of the category's elements and every type parameter of their types (F2).</summary>
+    public IReadOnlyList<ParameterInfo> ReadParameters(Document doc, BuiltInCategory category)
+    {
+        List<Element> elements = new FilteredElementCollector(doc).OfCategory(category).WhereElementIsNotElementType().ToList();
+        IEnumerable<Element> types = elements.Select(e => e.GetTypeId()).Distinct()
+            .Select(doc.GetElement).OfType<ElementType>();
+        return ParameterCatalog.Merge(elements.SelectMany(e => InfosOf(doc, e, isType: false))
+            .Concat(types.SelectMany(t => InfosOf(doc, t, isType: true))));
+    }
+
+    private static IEnumerable<ParameterInfo> InfosOf(Document doc, Element element, bool isType)
+    {
+        foreach (Parameter parameter in element.Parameters)
+        {
+            yield return InfoOf(doc, parameter, KeyOf(parameter), isType);
+        }
+    }
+
+    private static string KeyOf(Parameter parameter)
+    {
+        string? builtIn = (parameter.Definition as InternalDefinition)?.BuiltInParameter.ToString();
+        return ParamKey.For(builtIn, parameter.IsShared ? parameter.GUID : null, parameter.Definition.Name);
+    }
+
     /// <summary>A snapshot: per category the count, the catalog, and the values of up to <paramref name="maxElements"/> elements and their types.</summary>
     public ModelFacts ReadFacts(Document doc, IEnumerable<BuiltInCategory> categories, int maxElements)
     {
@@ -28,13 +65,12 @@ public sealed class RevitModelReader
             List<Element> types = sample.Select(e => doc.GetElement(e.GetTypeId())).OfType<ElementType>()
                 .DistinctBy(t => t.Id.Value).Cast<Element>().ToList();
 
-            var catalog = new Dictionary<string, ParameterInfo>();
+            var catalog = new List<ParameterInfo>();
             List<ElementRecord> elements = sample.Select(e => ToRecord(doc, e, isType: false, catalog)).ToList();
             List<ElementRecord> typeRecords = types.Select(t => ToRecord(doc, t, isType: true, catalog)).ToList();
 
             result.Add(new CategoryFacts(category.ToString(), Category.GetCategory(doc, category)?.Name ?? category.ToString(),
-                all.Count, catalog.Values.OrderBy(p => p.IsType).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-                elements, typeRecords));
+                all.Count, ParameterCatalog.Merge(catalog), elements, typeRecords));
         }
 
         string? lengthUnit = doc.GetUnits().GetFormatOptions(SpecTypeId.Length).GetUnitTypeId().TypeId;
@@ -42,21 +78,19 @@ public sealed class RevitModelReader
     }
 
     /// <summary>The element's values by key; every parameter seen is added to the category's catalog.</summary>
-    private static ElementRecord ToRecord(Document doc, Element element, bool isType, Dictionary<string, ParameterInfo> catalog)
+    private static ElementRecord ToRecord(Document doc, Element element, bool isType, List<ParameterInfo> catalog)
     {
         var values = new Dictionary<string, ParamValue>();
         foreach (Parameter parameter in element.Parameters)
         {
-            Definition definition = parameter.Definition;
-            string? builtIn = (definition as InternalDefinition)?.BuiltInParameter.ToString();
-            string key = ParamKey.For(builtIn, parameter.IsShared ? parameter.GUID : null, definition.Name);
+            string key = KeyOf(parameter);
             if (values.ContainsKey(key))
             {
                 continue; // two parameters with one name and no id: the first wins, like a name lookup would
             }
 
             values[key] = new ParamValue(TextOf(parameter), NumberOf(parameter), parameter.HasValue);
-            catalog.TryAdd(key, InfoOf(doc, parameter, key, isType));
+            catalog.Add(InfoOf(doc, parameter, key, isType));
         }
 
         Element? type = isType ? null : doc.GetElement(element.GetTypeId());
