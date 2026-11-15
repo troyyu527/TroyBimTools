@@ -10,6 +10,9 @@ public interface IUserPrompts
 
     /// <summary>Which workbook to import; null when the user cancels.</summary>
     string? AskOpenPath();
+
+    /// <summary>A yes/no question before the model changes (N2); true to go ahead.</summary>
+    bool Confirm(string question);
 }
 
 /// <summary>The real dialogs.</summary>
@@ -28,4 +31,8 @@ public sealed class UserPrompts : IUserPrompts
         var dialog = new OpenFileDialog { Filter = Filter, CheckFileExists = true };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
+
+    public bool Confirm(string question) =>
+        System.Windows.MessageBox.Show(question, "Parameter Sync Pro", System.Windows.MessageBoxButton.OKCancel,
+            System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.Cancel) == System.Windows.MessageBoxResult.OK;
 }

@@ -68,7 +68,7 @@ public class App : IExternalApplication
     private void Compose(UIControlledApplication application)
     {
         Requests = RevitRequestHandler.Create();
-        Gateway = new RevitGateway(Requests, new RevitModelReader());
+        Gateway = new RevitGateway(Requests, new RevitModelReader(), new RevitParameterWriter());
 
         RibbonTabs.GetOrCreate(application, BrandInfo.RibbonTabName);
         RibbonPanel panel = application.CreateRibbonPanel(BrandInfo.RibbonTabName, PanelName);

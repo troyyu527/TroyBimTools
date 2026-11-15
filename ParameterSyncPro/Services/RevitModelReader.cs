@@ -179,7 +179,7 @@ public sealed class RevitModelReader
         }
     }
 
-    private static string KeyOf(Parameter parameter)
+    internal static string KeyOf(Parameter parameter)
     {
         string? builtIn = (parameter.Definition as InternalDefinition)?.BuiltInParameter.ToString();
         return ParamKey.For(builtIn, parameter.IsShared ? parameter.GUID : null, parameter.Definition.Name);

@@ -168,6 +168,7 @@ public partial class SyncViewModel : ObservableObject
             PreviewRows.Add(row);
         }
 
+        ApplyCommand.NotifyCanExecuteChanged();
         var counts = _allPreview.GroupBy(r => r.Diff.Status).ToDictionary(g => g.Key, g => g.Count());
         PreviewCounts = $"{counts.GetValueOrDefault(DiffStatus.Update)} update · {counts.GetValueOrDefault(DiffStatus.Ok)} OK · " +
                         $"{counts.GetValueOrDefault(DiffStatus.InvalidValue)} invalid · {counts.GetValueOrDefault(DiffStatus.ReadOnly)} read-only · " +
@@ -176,6 +177,45 @@ public partial class SyncViewModel : ObservableObject
 
     /// <summary>The preview rows that will be applied: ticked updates.</summary>
     public IReadOnlyList<DiffRow> TickedUpdates => _allPreview.Where(r => r.IsChecked && r.CanApply).Select(r => r.Diff).ToList();
+
+    /// <summary>The last sync's result, for the checks and the status line.</summary>
+    public SyncResult? LastSync { get; private set; }
+
+    /// <summary>
+    /// Execute sync (F6): applies only the ticked updates, after the user confirms (N2), in one undoable
+    /// action. The preview is then cleared: it no longer describes the model, so the user imports again.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanApply))]
+    private Task ApplyAsync() => RunAsync(async () =>
+    {
+        SyncPlan plan = SyncPlan.From(TickedUpdates);
+        if (plan.Targets.Count == 0)
+        {
+            return "Nothing ticked to apply.";
+        }
+
+        string question = $"Apply {plan.ValueCount} change(s) to {plan.Targets.Count} element(s)/type(s)?\n\n" +
+                          "They are applied as one action: one Undo in Revit reverts them all.";
+        if (!Prompts.Confirm(question))
+        {
+            return "Sync cancelled; nothing changed.";
+        }
+
+        Status = $"Applying {plan.ValueCount} change(s)…";
+        SyncResult result = await _revit.ApplyAsync(plan);
+        LastSync = result;
+        Log($"Sync: {result.Summary} ({result.DurationMs} ms; {result.Detail})");
+        foreach (SyncFailure failure in result.Failures)
+        {
+            Log($"  failed: {failure.Target} — {failure.Reason}");
+        }
+
+        _allPreview = Array.Empty<PreviewRowViewModel>();
+        ApplyPreviewFilter();
+        return result.Summary + " Import the workbook again to compare.";
+    });
+
+    private bool CanApply() => !IsBusy && _allPreview.Any(r => r.CanApply);
 
     public ObservableCollection<CategoryChoiceViewModel> Categories { get; } = new();
 
@@ -186,7 +226,7 @@ public partial class SyncViewModel : ObservableObject
     public ObservableCollection<ParameterChoiceViewModel> TypeParameters { get; } = new();
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LoadCategoriesCommand), nameof(ExportCommand), nameof(ImportCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LoadCategoriesCommand), nameof(ExportCommand), nameof(ImportCommand), nameof(ApplyCommand))]
     private bool _isBusy;
 
     [ObservableProperty]

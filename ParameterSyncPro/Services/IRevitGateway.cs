@@ -18,5 +18,8 @@ public interface IRevitGateway
     Task<CategorySheet> ReadSheetAsync(CategoryInfo category, IReadOnlyList<ParameterInfo> parameters);
 
     /// <summary>The model's side of an imported sheet: its elements by UniqueId, their parameters and values (F4).</summary>
+    /// <summary>Applies the plan in one undoable "Parameter Sync" (F6); the only call that changes the model.</summary>
+    Task<SyncResult> ApplyAsync(SyncPlan plan);
+
     Task<ModelSide> ReadModelSideAsync(IReadOnlyCollection<string> uniqueIds, IReadOnlyList<(string Key, bool IsType)> columns);
 }

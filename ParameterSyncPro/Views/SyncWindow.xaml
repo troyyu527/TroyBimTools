@@ -118,7 +118,12 @@
                         <CheckBox DockPanel.Dock="Left" Content="Show unchanged" IsChecked="{Binding ShowUnchanged}"
                                   VerticalAlignment="Center" Margin="12,0,0,0" />
                     </DockPanel>
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding PreviewCounts}" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding PreviewCounts}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="Execute sync…"
+                                Command="{Binding ApplyCommand}" Margin="0"
+                                ToolTip="Applies the ticked updates as one action; one Undo in Revit reverts them" />
+                    </DockPanel>
                     <DataGrid ItemsSource="{Binding PreviewRows}" AutoGenerateColumns="False" CanUserAddRows="False"
                               HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderBrush="{StaticResource BorderBrush}"
                               HorizontalGridLinesBrush="{StaticResource BorderBrush}" RowHeaderWidth="0">

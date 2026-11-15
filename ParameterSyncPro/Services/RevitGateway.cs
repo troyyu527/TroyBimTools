@@ -11,11 +11,17 @@ public sealed class RevitGateway : IRevitGateway
     private readonly RevitRequestHandler _requests;
     private readonly RevitModelReader _reader;
 
-    public RevitGateway(RevitRequestHandler requests, RevitModelReader reader)
+    private readonly RevitParameterWriter _writer;
+
+    public RevitGateway(RevitRequestHandler requests, RevitModelReader reader, RevitParameterWriter writer)
     {
         _requests = requests;
         _reader = reader;
+        _writer = writer;
     }
+
+    public Task<SyncResult> ApplyAsync(SyncPlan plan) =>
+        _requests.Enqueue(app => _writer.Apply(ActiveDocument(app), plan));
 
     public Task<IReadOnlyList<CategoryInfo>> GetCategoriesAsync() =>
         _requests.Enqueue(app => _reader.ReadCategories(ActiveDocument(app)));
