@@ -33,10 +33,6 @@
                 </DockPanel>
             </DataTemplate>
 
-            <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-                <Setter Property="Background" Value="{StaticResource MutedTextBrush}" />
-            </Style>
-
             <Style x:Key="PanelTitle" TargetType="TextBlock">
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Margin" Value="0,0,0,4" />
@@ -83,7 +79,7 @@
                     <DockPanel Grid.Row="0" Grid.ColumnSpan="5" Margin="0,0,0,8" LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource MutedText}" VerticalAlignment="Center"
                                    Text="Tick categories and parameters; rename Excel columns if you like (the unit is added)." />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="Load categories"
+                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Load categories"
                                 Command="{Binding LoadCategoriesCommand}" Margin="0" />
                     </DockPanel>
 
@@ -156,7 +152,7 @@
                     </DockPanel>
 
                     <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Style="{StaticResource ActionButton}" Content="Export to Excel…" Command="{Binding ExportCommand}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="Export to Excel…" Command="{Binding ExportCommand}" />
                         <Button Style="{StaticResource SecondaryButton}" Content="Cancel" Command="{Binding ExportCancelCommand}" />
                     </StackPanel>
                 </Grid>
@@ -166,7 +162,7 @@
             <TabItem Header="2 · Import, preview and sync">
                 <DockPanel Margin="8">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
-                        <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Content="Import workbook…"
+                        <Button DockPanel.Dock="Left" Style="{StaticResource SecondaryButton}" Content="Import workbook…"
                                 Command="{Binding ImportCommand}" Margin="0,0,12,0" />
                         <TextBlock DockPanel.Dock="Left" Text="Sheet" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <ComboBox DockPanel.Dock="Left" Width="160" ItemsSource="{Binding PreviewSheets}" SelectedItem="{Binding PreviewSheet}"
@@ -176,7 +172,7 @@
                     </DockPanel>
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="{Binding PreviewCounts}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="Execute sync…"
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Execute sync…"
                                 Command="{Binding ApplyCommand}" Margin="0" Padding="20,7"
                                 ToolTip="Applies the ticked updates as one action; one Undo in Revit reverts them" />
                     </DockPanel>

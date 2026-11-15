@@ -13,71 +13,7 @@
             <SolidColorBrush x:Key="WarningDotBrush" Color="#F59E0B" />
             <SolidColorBrush x:Key="InfoBrush" Color="#0D9488" />
 
-            <!-- Pane buttons. Regular buttons are grey with a visible outline; hover is a light blue tint with a
-                 blue outline, so no button's resting color looks like the hover highlight. Scan is green. -->
-            <SolidColorBrush x:Key="ButtonFaceBrush" Color="#E1E5EA" />
-            <SolidColorBrush x:Key="ButtonOutlineBrush" Color="#8F99A4" />
-            <SolidColorBrush x:Key="ButtonHoverBrush" Color="#D6E6F5" />
-            <SolidColorBrush x:Key="ButtonPressedBrush" Color="#BCD5EC" />
-            <SolidColorBrush x:Key="ScanBrush" Color="#2E7D32" />
-            <SolidColorBrush x:Key="ScanHoverBrush" Color="#256528" />
-
-            <Style x:Key="SecondaryButton" TargetType="Button">
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                <Setter Property="Background" Value="{StaticResource ButtonFaceBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource ButtonOutlineBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Padding" Value="12,4" />
-                <Setter Property="Margin" Value="0,0,6,6" />
-                <Setter Property="Cursor" Value="Hand" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ButtonHoverBrush}" />
-                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ButtonPressedBrush}" />
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Chrome" Property="Opacity" Value="0.45" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
-            <Style x:Key="ScanButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-                <Setter Property="Foreground" Value="White" />
-                <Setter Property="Background" Value="{StaticResource ScanBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource ScanHoverBrush}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ScanHoverBrush}" />
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Chrome" Property="Opacity" Value="0.45" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
+            <!-- Buttons: SecondaryButton (grey) and PrimaryButton (green, Scan) come from Common's theme. -->
 
             <Style x:Key="LinkButton" TargetType="Button">
                 <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
@@ -106,7 +42,7 @@
 
         <DockPanel Grid.Row="0" LastChildFill="False">
             <TextBlock DockPanel.Dock="Left" Style="{StaticResource TitleText}" Text="Model Health Checker" VerticalAlignment="Center" />
-            <Button DockPanel.Dock="Right" Style="{StaticResource ScanButton}" Content="Scan" Margin="6,0,0,0"
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Scan" Margin="6,0,0,0"
                     Command="{Binding ScanCommand}" />
             <CheckBox DockPanel.Dock="Right" Content="Live" IsChecked="{Binding IsLiveMode}" VerticalAlignment="Center" Margin="8,0,0,0"
                       ToolTip="Re-check elements as you edit them (after a whole-model scan)" />
