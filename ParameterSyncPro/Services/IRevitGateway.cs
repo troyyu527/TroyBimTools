@@ -16,4 +16,7 @@ public interface IRevitGateway
 
     /// <summary>One category's export data: every element with the chosen parameters' values (F3).</summary>
     Task<CategorySheet> ReadSheetAsync(CategoryInfo category, IReadOnlyList<ParameterInfo> parameters);
+
+    /// <summary>The model's side of an imported sheet: its elements by UniqueId, their parameters and values (F4).</summary>
+    Task<ModelSide> ReadModelSideAsync(IReadOnlyCollection<string> uniqueIds, IReadOnlyList<(string Key, bool IsType)> columns);
 }

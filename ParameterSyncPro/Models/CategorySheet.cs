@@ -21,13 +21,15 @@ public sealed record ExportColumn(ParameterInfo Parameter, string? UnitLabel, bo
 
 /// <summary>
 /// One element's row: its keys and, per column id, the value as text or as a number in the column's unit.
+/// The type id groups the rows of one type for type parameters (F5); it isn't written to the sheet.
 /// </summary>
 public sealed record SheetRow(
     string UniqueId,
     long ElementId,
     string? FamilyName,
     string? TypeName,
-    IReadOnlyDictionary<string, CellValue> Values);
+    IReadOnlyDictionary<string, CellValue> Values,
+    long? TypeId = null);
 
 /// <summary>A cell: a number (in the column's display unit) or text; both null means empty.</summary>
 public sealed record CellValue(double? Number, string? Text)

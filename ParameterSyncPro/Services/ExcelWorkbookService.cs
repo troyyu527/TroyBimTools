@@ -106,6 +106,64 @@ public sealed class ExcelWorkbookService : IWorkbookService
         sheet.Protect(); // no password: it guards against accidental edits of keys, not against the user
     }
 
+    /// <summary>
+    /// Reads a workbook back (F4): every sheet with the hidden id row; the parameter columns by their ids
+    /// (columns the user added are ignored); a row per non-empty UniqueId. Sheets without the id row are
+    /// reported in <paramref name="problems"/> and skipped.
+    /// </summary>
+    public IReadOnlyList<ImportedSheet> Read(string path, List<string> problems)
+    {
+        using var workbook = new XLWorkbook(path);
+        var sheets = new List<ImportedSheet>();
+        foreach (IXLWorksheet ws in workbook.Worksheets)
+        {
+            int lastColumn = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
+            int lastRow = ws.LastRowUsed()?.RowNumber() ?? 0;
+            int uniqueIdColumn = Enumerable.Range(1, lastColumn)
+                .FirstOrDefault(c => ws.Cell(SheetLayout.IdRow, c).GetString() == SheetLayout.KeyColumns[0].Id);
+            if (uniqueIdColumn == 0)
+            {
+                problems.Add($"Sheet \"{ws.Name}\" has no Parameter Sync id row; skipped.");
+                continue;
+            }
+
+            var columns = new List<(int Index, ImportedColumn Column)>();
+            for (int c = 1; c <= lastColumn; c++)
+            {
+                if (SheetLayout.ParseColumnId(ws.Cell(SheetLayout.IdRow, c).GetString()) is { } id)
+                {
+                    string header = ws.Cell(SheetLayout.HeaderRow, c).GetString();
+                    columns.Add((c, new ImportedColumn(id.Key, id.IsType, header, ImportedColumn.UnitOf(header))));
+                }
+            }
+
+            var rows = new List<ImportedRow>();
+            for (int r = SheetLayout.FirstDataRow; r <= lastRow; r++)
+            {
+                string uniqueId = ws.Cell(r, uniqueIdColumn).GetString().Trim();
+                if (uniqueId.Length == 0)
+                {
+                    continue;
+                }
+
+                var cells = new Dictionary<string, CellValue>();
+                foreach ((int index, ImportedColumn column) in columns)
+                {
+                    IXLCell cell = ws.Cell(r, index);
+                    cells[column.Id] = cell.IsEmpty() ? CellValue.Empty
+                        : cell.DataType == XLDataType.Number ? CellValue.Of(cell.GetDouble())
+                        : CellValue.Of(cell.GetString());
+                }
+
+                rows.Add(new ImportedRow(r, uniqueId, cells));
+            }
+
+            sheets.Add(new ImportedSheet(ws.Name, columns.Select(c => c.Column).ToList(), rows));
+        }
+
+        return sheets;
+    }
+
     /// <summary>The sheet names and, per sheet, the hidden id row and the data row count (for checks).</summary>
     public IReadOnlyList<(string Sheet, IReadOnlyList<string> Ids, int Rows)> Describe(string path)
     {

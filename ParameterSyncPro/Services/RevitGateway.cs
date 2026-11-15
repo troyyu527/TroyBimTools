@@ -26,6 +26,9 @@ public sealed class RevitGateway : IRevitGateway
     public Task<CategorySheet> ReadSheetAsync(CategoryInfo category, IReadOnlyList<ParameterInfo> parameters) =>
         _requests.Enqueue(app => _reader.ReadSheet(ActiveDocument(app), category, parameters));
 
+    public Task<ModelSide> ReadModelSideAsync(IReadOnlyCollection<string> uniqueIds, IReadOnlyList<(string Key, bool IsType)> columns) =>
+        _requests.Enqueue(app => _reader.ReadModelSide(ActiveDocument(app), uniqueIds, columns));
+
     private static Document ActiveDocument(UIApplication app) =>
         app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");
 }

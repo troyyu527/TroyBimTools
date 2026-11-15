@@ -95,6 +95,88 @@ public partial class SyncViewModel : ObservableObject
 
     private bool CanExport() => !IsBusy && Selection.Any(s => s.Parameters.Count > 0);
 
+    private IReadOnlyList<PreviewRowViewModel> _allPreview = Array.Empty<PreviewRowViewModel>();
+
+    /// <summary>The preview rows that pass the filters (F4).</summary>
+    public ObservableCollection<PreviewRowViewModel> PreviewRows { get; } = new();
+
+    /// <summary>The imported sheets, for the sheet filter ("All sheets" first).</summary>
+    public ObservableCollection<string> PreviewSheets { get; } = new();
+
+    [ObservableProperty]
+    private string _previewSheet = AllSheets;
+
+    [ObservableProperty]
+    private bool _showUnchanged;
+
+    [ObservableProperty]
+    private string _previewCounts = "";
+
+    public const string AllSheets = "All sheets";
+
+    partial void OnPreviewSheetChanged(string value) => ApplyPreviewFilter();
+
+    partial void OnShowUnchangedChanged(bool value) => ApplyPreviewFilter();
+
+    /// <summary>
+    /// Import (F4): reads the workbook, asks the model for each sheet's elements by UniqueId, and lists every
+    /// difference. It changes nothing in the model (N2): applying is a separate, confirmed step.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task ImportAsync() => RunAsync(async () =>
+    {
+        string? path = Prompts.AskOpenPath();
+        if (path is null)
+        {
+            return "Import cancelled.";
+        }
+
+        var problems = new List<string>();
+        IReadOnlyList<ImportedSheet> sheets = await Task.Run(() => _workbook.Read(path, problems));
+        var rows = new List<DiffRow>();
+        foreach (ImportedSheet sheet in sheets)
+        {
+            Status = $"Comparing {sheet.Name}…";
+            ModelSide model = await _revit.ReadModelSideAsync(sheet.Rows.Select(r => r.UniqueId).ToList(),
+                sheet.Columns.Select(c => (c.Key, c.IsType)).ToList());
+            rows.AddRange(DiffBuilder.Build(sheet, model, System.Globalization.CultureInfo.CurrentCulture));
+        }
+
+        _allPreview = rows.Select(r => new PreviewRowViewModel(r)).ToList();
+        PreviewSheets.Clear();
+        PreviewSheets.Add(AllSheets);
+        foreach (string name in sheets.Select(s => s.Name))
+        {
+            PreviewSheets.Add(name);
+        }
+
+        PreviewSheet = AllSheets;
+        ApplyPreviewFilter();
+        string summary = string.Join(", ", rows.GroupBy(r => r.Status).OrderBy(g => g.Key).Select(g => $"{g.Count()} {new PreviewRowViewModel(g.First()).Status}"));
+        Log($"Import: {System.IO.Path.GetFileName(path)} — {summary}" + (problems.Count > 0 ? $"; {string.Join(" ", problems)}" : ""));
+        return problems.Count == 0 ? $"Imported {sheets.Count} sheet(s): {summary}. Nothing has changed yet."
+            : $"Imported with problems: {string.Join(" ", problems)}";
+    });
+
+    /// <summary>Shows the rows of the chosen sheet; unchanged (OK) rows only when asked, so the differences stand out.</summary>
+    private void ApplyPreviewFilter()
+    {
+        PreviewRows.Clear();
+        foreach (PreviewRowViewModel row in _allPreview.Where(r =>
+                     (PreviewSheet == AllSheets || r.Sheet == PreviewSheet) && (ShowUnchanged || r.Diff.Status != DiffStatus.Ok)))
+        {
+            PreviewRows.Add(row);
+        }
+
+        var counts = _allPreview.GroupBy(r => r.Diff.Status).ToDictionary(g => g.Key, g => g.Count());
+        PreviewCounts = $"{counts.GetValueOrDefault(DiffStatus.Update)} update · {counts.GetValueOrDefault(DiffStatus.Ok)} OK · " +
+                        $"{counts.GetValueOrDefault(DiffStatus.InvalidValue)} invalid · {counts.GetValueOrDefault(DiffStatus.ReadOnly)} read-only · " +
+                        $"{counts.GetValueOrDefault(DiffStatus.NotFound)} not found · {counts.GetValueOrDefault(DiffStatus.TypeConflict)} type conflict";
+    }
+
+    /// <summary>The preview rows that will be applied: ticked updates.</summary>
+    public IReadOnlyList<DiffRow> TickedUpdates => _allPreview.Where(r => r.IsChecked && r.CanApply).Select(r => r.Diff).ToList();
+
     public ObservableCollection<CategoryChoiceViewModel> Categories { get; } = new();
 
     /// <summary>The selected category's instance parameters that match the search.</summary>
@@ -104,7 +186,7 @@ public partial class SyncViewModel : ObservableObject
     public ObservableCollection<ParameterChoiceViewModel> TypeParameters { get; } = new();
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LoadCategoriesCommand), nameof(ExportCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LoadCategoriesCommand), nameof(ExportCommand), nameof(ImportCommand))]
     private bool _isBusy;
 
     [ObservableProperty]

@@ -47,6 +47,42 @@ public sealed class RevitModelReader
     /// </summary>
     public CategorySheet ReadSheet(Document doc, CategoryInfo category, IReadOnlyList<ParameterInfo> parameters)
     {
+        IEnumerable<Element> elements = new FilteredElementCollector(doc).OfCategory(Enum.Parse<BuiltInCategory>(category.BuiltInCategory))
+            .WhereElementIsNotElementType();
+        (List<ExportColumn> columns, List<SheetRow> rows) = ReadRows(doc, elements, parameters);
+        return new CategorySheet(category, columns, rows);
+    }
+
+    /// <summary>
+    /// The model side of an imported sheet (F4): finds its elements by UniqueId, takes their category from
+    /// them (the most common one), matches each column's key in that category's catalog, and reads the
+    /// current values in the same units the export used. Missing UniqueIds are left out (Not found).
+    /// </summary>
+    public ModelSide ReadModelSide(Document doc, IReadOnlyCollection<string> uniqueIds, IReadOnlyList<(string Key, bool IsType)> columns)
+    {
+        List<Element> found = uniqueIds.Select(doc.GetElement).Where(e => e is not null && e is not ElementType).ToList()!;
+        Category? category = found.Select(e => e.Category).Where(c => c is not null)
+            .GroupBy(c => c.BuiltInCategory).OrderByDescending(g => g.Count()).FirstOrDefault()?.First();
+        if (category is null)
+        {
+            return new ModelSide(null, new Dictionary<string, ModelColumn>(), new Dictionary<string, SheetRow>());
+        }
+
+        IReadOnlyList<ParameterInfo> catalog = ReadParameters(doc, category.BuiltInCategory);
+        List<ParameterInfo> matched = columns
+            .Select(c => catalog.FirstOrDefault(p => p.Key == c.Key && p.IsType == c.IsType))
+            .OfType<ParameterInfo>().ToList();
+        (List<ExportColumn> exportColumns, List<SheetRow> rows) = ReadRows(doc, found.Where(e => e.Category?.BuiltInCategory == category.BuiltInCategory), matched);
+
+        int count = new FilteredElementCollector(doc).OfCategory(category.BuiltInCategory).WhereElementIsNotElementType().GetElementCount();
+        return new ModelSide(new CategoryInfo(category.BuiltInCategory.ToString(), category.Name, count),
+            exportColumns.ToDictionary(c => c.Id, c => new ModelColumn(c.Parameter, c.UnitLabel, c.IsYesNo)),
+            rows.ToDictionary(r => r.UniqueId));
+    }
+
+    /// <summary>The columns for the parameters and a row per element with their values in display units.</summary>
+    private static (List<ExportColumn> Columns, List<SheetRow> Rows) ReadRows(Document doc, IEnumerable<Element> elements, IReadOnlyList<ParameterInfo> parameters)
+    {
         Units units = doc.GetUnits();
         var columns = parameters.Select(p => (Info: p, Unit: NumericUnit(units, p))).ToList();
         List<ExportColumn> exportColumns = columns.Select(c => new ExportColumn(c.Info,
@@ -54,8 +90,7 @@ public sealed class RevitModelReader
 
         var typeCache = new Dictionary<long, Dictionary<string, Parameter>>();
         var rows = new List<SheetRow>();
-        foreach (Element element in new FilteredElementCollector(doc).OfCategory(Enum.Parse<BuiltInCategory>(category.BuiltInCategory))
-                     .WhereElementIsNotElementType())
+        foreach (Element element in elements)
         {
             Dictionary<string, Parameter> own = ParametersByKey(element);
             Element? type = doc.GetElement(element.GetTypeId());
@@ -73,10 +108,10 @@ public sealed class RevitModelReader
                 }
             }
 
-            rows.Add(new SheetRow(element.UniqueId, element.Id.Value, (type as ElementType)?.FamilyName, type?.Name, values));
+            rows.Add(new SheetRow(element.UniqueId, element.Id.Value, (type as ElementType)?.FamilyName, type?.Name, values, type?.Id.Value));
         }
 
-        return new CategorySheet(category, exportColumns, rows);
+        return (exportColumns, rows);
     }
 
     /// <summary>
