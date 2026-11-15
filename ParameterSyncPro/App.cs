@@ -1,0 +1,52 @@
+using Autodesk.Revit.UI;
+using ParameterSyncPro.Commands;
+using TroyBimTools.Common;
+
+namespace ParameterSyncPro;
+
+/// <summary>Entry point Revit calls at startup; the add-in's composition root.</summary>
+public class App : IExternalApplication
+{
+    public const string PanelName = "Parameter Sync";
+    public const string ProjectName = "ParameterSyncPro";
+
+    /// <summary>The running instance, for the in-Revit checks (they need the live services).</summary>
+    internal static App? Instance { get; private set; }
+
+    internal FileLog Log { get; private set; } = null!;
+
+    public Result OnStartup(UIControlledApplication application)
+    {
+        Log = FileLog.ForProject(ProjectName);
+        try
+        {
+            Compose(application);
+            Instance = this;
+            Log.Info($"Started in {application.ControlledApplication.VersionName}");
+            return Result.Succeeded;
+        }
+        catch (Exception ex)
+        {
+            // Also catches a missing package DLL: that fails when Compose is compiled, i.e. inside this try.
+            Log.Error("Startup failed", ex);
+            return Result.Failed;
+        }
+    }
+
+    public Result OnShutdown(UIControlledApplication application) => Result.Succeeded;
+
+    /// <summary>Creates the services and the ribbon. Kept separate so load errors are caught and logged.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private void Compose(UIControlledApplication application)
+    {
+        RibbonTabs.GetOrCreate(application, BrandInfo.RibbonTabName);
+        RibbonPanel panel = application.CreateRibbonPanel(BrandInfo.RibbonTabName, PanelName);
+        string assembly = typeof(App).Assembly.Location;
+
+        panel.AddItem(new PushButtonData("ParameterSyncPro.About", "About", assembly, typeof(AboutCommand).FullName)
+        {
+            ToolTip = "Parameter Sync Pro: version and what it does",
+            AvailabilityClassName = typeof(AlwaysAvailable).FullName,
+        });
+    }
+}

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseRevitUI>true</UseRevitUI>
+    <RootNamespace>ParameterSyncPro</RootNamespace>
+    <!-- A plug-in: copy NuGet packages next to the DLL so Revit can load them. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- Where Revit 2025 looks for per-user add-in manifests. -->
+    <RevitAddinsDir>$(APPDATA)\Autodesk\Revit\Addins\2025\</RevitAddinsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Common\TroyBimTools.Common.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ParameterSyncPro.Tests" />
+    <InternalsVisibleTo Include="ParameterSyncPro.RevitChecks" />
+  </ItemGroup>
+
+  <!--
+    Dev only: after a Debug build, put a copy of the manifest into Revit's add-in folder,
+    pointing at the DLL just built. Close Revit before building: Revit locks the DLL.
+  -->
+  <Target Name="InstallDevManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <Copy SourceFiles="ParameterSyncPro.addin" DestinationFolder="$(RevitAddinsDir)" />
+    <XmlPoke XmlInputPath="$(RevitAddinsDir)ParameterSyncPro.addin" Query="/RevitAddIns/AddIn/Assembly" Value="$(TargetPath)" />
+    <Message Importance="high" Text="Dev manifest: $(RevitAddinsDir)ParameterSyncPro.addin -&gt; $(TargetPath)" />
+  </Target>
+
+  <Target Name="RemoveDevManifest" AfterTargets="Clean">
+    <Delete Files="$(RevitAddinsDir)ParameterSyncPro.addin" />
+  </Target>
+
+</Project>

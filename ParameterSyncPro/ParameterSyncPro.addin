@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Parameter Sync Pro</Name>
+    <Assembly>ParameterSyncPro.dll</Assembly>
+    <AddInId>c6aa6be0-19e8-414f-8e25-1ad5e2a9def5</AddInId>
+    <FullClassName>ParameterSyncPro.App</FullClassName>
+    <VendorId>TroyBimTools</VendorId>
+    <VendorDescription>Troy Yu</VendorDescription>
+  </AddIn>
+</RevitAddIns>
