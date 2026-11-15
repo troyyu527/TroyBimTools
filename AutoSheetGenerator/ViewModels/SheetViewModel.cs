@@ -520,7 +520,8 @@ public partial class SheetViewModel : ObservableObject
             Log("  failed: " + failure);
         }
 
-        return result.Summary + ".";
+        // One refusal of exporting as such says it all (e.g. Viewer mode); show it instead of a count.
+        return result.Files.Count == 0 && result.Failures.Count == 1 ? result.Failures[0] : result.Summary + ".";
     });
 
     partial void OnExportPdfChanged(bool value) => ExportCommand.NotifyCanExecuteChanged();

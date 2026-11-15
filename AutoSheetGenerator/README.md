@@ -119,8 +119,10 @@ placed and reported, so you can change its scale.
   Characters Windows forbids become `_`; duplicate names get ` (2)`, ` (3)`…
 - PDF: one file per sheet, or one combined PDF. DWG: with the project's first DWG export setup, or
   Revit's defaults.
-- Revit allows exporting only with a license: in Revit's free Viewer mode every export is refused, and
-  the log lists each refusal.
+- Revit allows exporting only with a license. In Revit's free **Viewer mode** (the title bar says
+  "VIEWER MODE") Revit refuses to export; the add-in stops at the first refusal and says so ("Revit
+  refused to export: … In Revit's Viewer mode exporting needs a license"). Revit's API has no way to ask
+  beforehand, so the button stays enabled.
 
 ## Speed (Snowdon Towers architectural sample)
 

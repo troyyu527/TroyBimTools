@@ -15,6 +15,7 @@ public sealed class RevitExporter
 {
     public ExportResult Export(Document doc, string folder, IReadOnlyList<ExportItem> items, ExportOptions options)
     {
+        refused = false;
         Directory.CreateDirectory(folder);
         var files = new List<string>();
         var failures = new List<string>();
@@ -53,6 +54,11 @@ public sealed class RevitExporter
 
         void Try(string label, Func<string?> export)
         {
+            if (refused)
+            {
+                return; // Revit refused exporting in this session: don't try (and list) every other sheet
+            }
+
             try
             {
                 if (export() is { } file)
@@ -64,12 +70,21 @@ public sealed class RevitExporter
                     failures.Add($"{label}: Revit reported the export failed");
                 }
             }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+            {
+                // Revit refuses exporting as such (seen: Viewer mode, "Exporting is not allowed in the current
+                // application mode"); the API has no property to ask beforehand, so stop at the first refusal.
+                refused = true;
+                failures.Add($"Revit refused to export: {ex.Message} In Revit's Viewer mode exporting needs a license. Nothing was exported.");
+            }
             catch (Autodesk.Revit.Exceptions.ApplicationException ex)
             {
                 failures.Add($"{label}: {ex.Message}");
             }
         }
     }
+
+    private bool refused;
 
     /// <summary>The project's first DWG export setup, or Revit's defaults.</summary>
     private static DWGExportOptions DwgOptions(Document doc)
