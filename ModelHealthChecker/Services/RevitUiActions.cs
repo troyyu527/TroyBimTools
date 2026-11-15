@@ -43,7 +43,31 @@ public sealed class RevitUiActions : IRevitUiActions
                 _ => ScanScope.WholeModel,
             };
             ScanResult result = _scanner.Scan(uiDoc.Document, _rules.Load(_defaultRulesPath), scanScope);
+            _lastScope = scanScope;
             _log.Info($"Scan {result.Scope}: {result.Issues.Count} issues, score {result.Score}, {result.DurationMs} ms");
+            return result;
+        });
+
+    /// <summary>The scope of the last scan, so live mode on a view keeps checking that view.</summary>
+    private ScanScope? _lastScope;
+
+    public Task<ScanResult> RescanLastViewAsync() =>
+        _requests.Enqueue(app =>
+        {
+            Document doc = ActiveDocument(app);
+            if (_lastScope is not { Kind: ScopeKind.ActiveView, ViewId: { } viewId } scope)
+            {
+                throw new InvalidOperationException("The last scan was not an active-view scan.");
+            }
+
+            if (doc.GetElement(new ElementId(viewId)) is not View)
+            {
+                throw new InvalidOperationException($"The scanned view \"{scope.ViewName}\" no longer exists.");
+            }
+
+            ScanResult result = _scanner.Scan(doc, _rules.Load(_defaultRulesPath), scope);
+            _log.Info($"Live re-scan {result.Scope}: {result.Issues.Count} issues, {result.DurationMs} ms; " +
+                      $"updater {_updater.LastExecuteMicroseconds:0} µs");
             return result;
         });
 

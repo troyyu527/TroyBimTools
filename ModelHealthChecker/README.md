@@ -27,7 +27,7 @@ open or closed. It docks on the right; drag its title to move it.
 | Control | What it does |
 |---|---|
 | Scope (Whole model / Active view / Selection) | What the next scan covers. Active view means the elements visible in it; Selection means the selected elements only. |
-| **Live** | Re-checks the elements you edit, as you edit them (needs a whole-model scan first). Turn it off and the pane stops listening. |
+| **Live** | Keeps the list up to date as you edit (after a Whole model or Active view scan; not after a Selection scan). Turn it off and the pane stops listening. |
 | **Scan** (green) | Runs every rule and built-in check on the scope and fills the list. |
 | Filters and Search | Show only some severities, or rows whose text matches. They change what is shown, not what was found. |
 | **Locate** (in a row) | Selects the element and shows it: in the current view if it is visible there, otherwise in a plan of its level or a 3D view. |
@@ -177,7 +177,16 @@ score = 100 × (1 − (critical elements + 0.5 × warning elements) / checked el
 ## Live mode
 
 With **Live** on, Revit tells the add-in which elements changed (added, edited or deleted). After a
-short pause (300 ms) the pane re-checks just those elements, plus every instance of a changed type,
-re-reads Revit's warnings and re-checks duplicate Marks, then updates the list and the score. On the
-Snowdon Towers architectural sample an edit shows in about half a second. Live mode only reads; it
-still never changes the model.
+short pause (300 ms) the pane updates the list and the score:
+
+- **After a Whole model scan**, it re-checks just the changed elements, plus every instance of a
+  changed type, re-reads Revit's warnings and re-checks duplicate Marks.
+- **After an Active view scan**, it scans **that view** again, the one you scanned, even if you have
+  switched to another view since. Elements that move into or out of the view join or leave the list.
+  If the view is deleted, Live says so.
+- **After a Selection scan**, Live is off: the selection changes with every click, so a selection scan
+  is a one-off check. Scan again after fixing.
+
+On the Snowdon Towers architectural sample an edit shows in about half a second. Live updates don't
+add points to the score trend; only the scans you run do. Live mode only reads; it never changes the
+model.

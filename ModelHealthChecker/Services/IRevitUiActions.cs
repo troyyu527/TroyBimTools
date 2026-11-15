@@ -38,8 +38,14 @@ public interface IRevitUiActions
     /// <summary>Turns live mode on (registers the updater) or off (unregisters it); returns whether it is registered.</summary>
     Task<bool> SetLiveModeAsync(bool on);
 
-    /// <summary>Re-checks the changed elements (F9).</summary>
+    /// <summary>Re-checks the changed elements of a whole-model scan (F9).</summary>
     Task<LiveDelta> RecheckAsync(LiveChangeSet changes);
+
+    /// <summary>
+    /// Live mode on an active-view scan: scans the view the last scan covered again (that view, even if
+    /// another view is active now). Throws InvalidOperationException if that view no longer exists.
+    /// </summary>
+    Task<ScanResult> RescanLastViewAsync();
 }
 
 /// <summary>Result of a view action; <paramref name="NeededTransaction"/> records what Revit 2025 required.</summary>
