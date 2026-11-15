@@ -18,6 +18,33 @@ built DLL; `dotnet clean` removes it. Start Revit 2025 and open a model: the add
 **Troy BIM Tools** tab, panel **Sheets**. Revit asks once per unsigned add-in whether to load it;
 choose **Always Load**.
 
+## How it works
+
+A project's sheets are usually planned in a **drawing register** (a sheet index): a spreadsheet with every
+sheet's number, name and title block, kept by the project lead. The add-in turns that register into
+sheets — and can write the model's own register for you to start from.
+
+```
+ ① Get a list                         ② Check                      ③ Create                  ④ Export
+ ─────────────                        ────────                     ─────────                 ────────
+ Start from this model ─▶ Excel ─┐
+   (the model's sheets)   edit,  │
+                          add    ├──▶ every row checked  ──▶ Start batch    ──▶ PDF / DWG
+ Blank template ────────▶ rows ──┤     against the model       generation:
+ Your own .xlsx / .csv ──────────┘     (nothing changes        new rows create,
+                                        yet); untick rows      edited rows update,
+                                                               unchanged rows skip
+```
+
+**First time on a model:** Auto Sheets → **Start from this model…** → save the Excel file. It lists every
+sheet with its title block, views, Drawn By and Checked By, then a few green blank rows. In Excel, rename
+sheets or fill the blank rows with new sheets; save; back in the window, **Browse…** to load it. The
+preview shows **Unchanged** for sheets you left alone, **Will update** for the ones you edited and
+**Ready** for new ones. **Start batch generation** does exactly that.
+
+**Blank template…** writes an empty list with the right headers and three example rows, and a second
+worksheet listing the model's title blocks and the views not yet on a sheet, to copy from.
+
 ## The sheet list
 
 An `.xlsx` (first worksheet) or `.csv` (comma or semicolon) with a header row. Titles or notes above the
@@ -59,6 +86,7 @@ When several views share a name (Snowdon Towers has four called "L1"), write the
 | **Number exists** | The number is in the project and "update" is off | No |
 | **Invalid characters** | The number or name contains a character Revit refuses — `{ } [ ] \| ; < > ? ` ~ : \` — or is empty | No |
 | **Title block not found** | Not in the project, and no default title block is chosen | No |
+| **Unchanged** | The sheet exists and the row asks for nothing different (a register row left as it was) | Nothing to do |
 
 Numbers are compared ignoring case, as Revit does ("a101" is A101).
 

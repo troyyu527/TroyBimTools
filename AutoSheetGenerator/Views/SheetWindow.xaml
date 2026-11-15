@@ -43,7 +43,58 @@
         </Grid.ColumnDefinitions>
 
         <DockPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,10">
-            <TextBlock DockPanel.Dock="Left" Style="{StaticResource TitleText}" Text="Auto-Sheet Generator" VerticalAlignment="Center" />
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource TitleText}" Text="Auto-Sheet Generator" VerticalAlignment="Center" Margin="0,0,20,0" />
+            <!-- Where you are: 1 get a list, 2 check it, 3 create, 4 export. -->
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel.Resources>
+                    <Style x:Key="Step" TargetType="Border">
+                        <Setter Property="Padding" Value="10,3" />
+                        <Setter Property="Margin" Value="0,0,4,0" />
+                        <Setter Property="CornerRadius" Value="3" />
+                        <Setter Property="Background" Value="{StaticResource SubtleSurfaceBrush}" />
+                    </Style>
+                </StackPanel.Resources>
+                <Border Tag="1">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Step}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentStep}" Value="1"><Setter Property="Background" Value="{StaticResource ButtonHoverBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="① Get a list" ToolTip="Start from this model, a blank template, or your own list (right)" />
+                </Border>
+                <Border>
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Step}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentStep}" Value="2"><Setter Property="Background" Value="{StaticResource ButtonHoverBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="② Check" ToolTip="Every row's status before anything changes; untick rows to leave them out" />
+                </Border>
+                <Border>
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Step}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentStep}" Value="3"><Setter Property="Background" Value="{StaticResource ButtonHoverBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="③ Create" ToolTip="Start batch generation (bottom right)" />
+                </Border>
+                <Border>
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource Step}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentStep}" Value="4"><Setter Property="Background" Value="{StaticResource ButtonHoverBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="④ Export" ToolTip="PDF and DWG of the sheets (Export, right)" />
+                </Border>
+            </StackPanel>
             <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Read project" Command="{Binding ReadProjectCommand}"
                     Margin="0" HorizontalAlignment="Right" ToolTip="Read the model's title blocks, sheets and views again" />
         </DockPanel>
@@ -62,6 +113,21 @@
                 <TextBlock DockPanel.Dock="Right" Text="Show" VerticalAlignment="Center" Margin="0,0,6,0" />
                 <TextBlock />
             </DockPanel>
+            <Grid>
+            <TextBlock Text="{Binding EmptyHint}" Panel.ZIndex="1" TextAlignment="Center" TextWrapping="Wrap" Margin="24"
+                       VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource MutedTextBrush}" FontSize="14"
+                       IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single"
                       AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal" RowHeaderWidth="0" BorderBrush="{StaticResource BorderBrush}"
@@ -93,6 +159,9 @@
                                                 <DataTrigger Binding="{Binding Severity}" Value="warning">
                                                     <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding Severity}" Value="neutral">
+                                                    <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
@@ -104,6 +173,7 @@
                     <DataGridTextColumn Header="Note" Binding="{Binding Message}" IsReadOnly="True" Width="1.3*" />
                 </DataGrid.Columns>
             </DataGrid>
+            </Grid>
         </DockPanel>
 
         <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" Height="3" VerticalAlignment="Center" />
@@ -123,11 +193,17 @@
         <!-- Settings: source data, column mapping, global values, options. -->
         <ScrollViewer Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="Source data" Style="{StaticResource PanelTitle}" />
-                <DockPanel Margin="0,0,0,12">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Browse…" Command="{Binding LoadListCommand}" Margin="6,0,0,0" />
-                    <TextBox Text="{Binding SourcePath, Mode=OneWay}" IsReadOnly="True" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}" />
-                </DockPanel>
+                <TextBlock Text="① Sheet list" Style="{StaticResource PanelTitle}" />
+                <WrapPanel Margin="0,0,0,4">
+                    <Button Style="{StaticResource SecondaryButton}" Content="Start from this model…" Command="{Binding StartFromModelCommand}"
+                            ToolTip="Write this model's drawing register to Excel (every sheet, its title block, views, Drawn By, Checked By, then blank rows) and load it. Edit or add rows in Excel and load it back: unchanged rows do nothing, edited rows update their sheet, new rows create sheets." />
+                    <Button Style="{StaticResource SecondaryButton}" Content="Blank template…" Command="{Binding NewListCommand}"
+                            ToolTip="Write an empty list with the right headers and three example rows, plus this model's title blocks and unplaced views on a second worksheet" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="Browse…" Command="{Binding LoadListCommand}"
+                            ToolTip="Load a list you already have (.xlsx or .csv): one row per sheet" />
+                </WrapPanel>
+                <TextBox Text="{Binding SourcePath, Mode=OneWay}" IsReadOnly="True" Margin="0,0,0,12" Foreground="{StaticResource MutedTextBrush}"
+                         ToolTip="The list loaded" />
 
                 <TextBlock Text="Column mapping" Style="{StaticResource PanelTitle}" />
                 <Grid Margin="0,0,0,12">

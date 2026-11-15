@@ -28,12 +28,80 @@ public partial class SheetViewModel : ObservableObject
 
     private bool _suspendValidation;
 
-    public SheetViewModel(IRevitGateway revit, ISheetListSource lists, IUserPrompts prompts)
+    private readonly Action<string> _writeLog;
+    private readonly SheetListTemplate _template = new();
+
+    public SheetViewModel(IRevitGateway revit, ISheetListSource lists, IUserPrompts prompts, Action<string>? writeLog = null)
     {
         _revit = revit;
         _lists = lists;
         Prompts = prompts;
+        _writeLog = writeLog ?? (_ => { });
     }
+
+    /// <summary>What the empty preview says (shown only while no list is loaded).</summary>
+    public string EmptyHint => _table is null
+        ? "Step 1: get a sheet list (right).\n\"Start from this model\" writes this model's drawing register to Excel: edit it, add rows for new sheets, load it back.\n\"Blank template\" starts an empty list; \"Browse…\" loads your own .xlsx or .csv."
+        : "The list is loaded, but its Sheet Number, Sheet Name and Title Block columns aren't all chosen (Column mapping, right).";
+
+    /// <summary>Where the user is: 1 get a list, 2 check it, 3 create, 4 export (the strip at the top).</summary>
+    public int CurrentStep => _table is null ? 1 : IsRunning ? 3 : LastRun is null ? 2 : 4;
+
+    partial void OnIsRunningChanged(bool value) => OnPropertyChanged(nameof(CurrentStep));
+
+    /// <summary>
+    /// Start from this model: writes the model's drawing register (every sheet with its title block, views,
+    /// Drawn By, Checked By, then blank rows), turns on "Update sheets whose number exists" and loads it. Rows
+    /// left as they are show Unchanged and do nothing; edited rows update their sheet; new rows create sheets.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task StartFromModelAsync() => RunAsync(async () =>
+    {
+        if (Project is null)
+        {
+            await ReadProjectCore();
+        }
+
+        string? path = Prompts.AskNewListPath($"Drawing register - {Project!.ModelTitle}.xlsx");
+        if (path is null)
+        {
+            return "Cancelled.";
+        }
+
+        await Task.Run(() => _template.WriteRegister(path, Project!));
+        Log($"Drawing register written: {path} ({Project!.Sheets.Count} sheets)");
+        _suspendValidation = true;
+        UpdateExisting = true; // the register's rows are the model's own sheets
+        _suspendValidation = false;
+        string loaded = await LoadFrom(path);
+        return $"{loaded} Edit it in Excel (rename, add rows for new sheets), save, then Browse… to load it again.";
+    });
+
+    /// <summary>Whether the preview grid has nothing to show.</summary>
+    public bool IsEmpty => Rows.Count == 0 && StatusFilter == AllStatuses;
+
+    /// <summary>
+    /// New list… : writes a starter list for this model (headers, three example rows with its real title
+    /// block and free views, and a second worksheet listing all title blocks and unplaced views), then loads it.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task NewListAsync() => RunAsync(async () =>
+    {
+        if (Project is null)
+        {
+            await ReadProjectCore();
+        }
+
+        string? path = Prompts.AskNewListPath($"Sheet list template - {Project!.ModelTitle}.xlsx");
+        if (path is null)
+        {
+            return "New list cancelled.";
+        }
+
+        await Task.Run(() => _template.Write(path, Project!));
+        Log($"New list written: {path}");
+        return await LoadFrom(path) + " Fill it in (Excel), then Browse… to load it again.";
+    });
 
     /// <summary>Settable so the unattended in-Revit checks can answer the dialogs.</summary>
     internal IUserPrompts Prompts { get; set; }
@@ -95,7 +163,8 @@ public partial class SheetViewModel : ObservableObject
     private string _counts = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(LoadListCommand), nameof(StartCommand), nameof(ExportCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(LoadListCommand), nameof(NewListCommand), nameof(StartFromModelCommand),
+        nameof(StartCommand), nameof(ExportCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -141,7 +210,9 @@ public partial class SheetViewModel : ObservableObject
         IssueDate = Project.ProjectInformation.GetValueOrDefault("PROJECT_ISSUE_DATE") ?? "";
         _suspendValidation = false;
         Revalidate();
-        return $"{Project.ModelTitle}: {Project.TitleBlocks.Count} title block type(s), {Project.Sheets.Count} sheet(s), {Project.Views.Count} view(s).";
+        string read = $"{Project.ModelTitle}: {Project.TitleBlocks.Count} title block type(s), {Project.Sheets.Count} sheet(s), {Project.Views.Count} view(s).";
+        Log("Project read: " + read);
+        return _table is null ? read + " Next: get a sheet list (right): Start from this model…, Blank template… or Browse…." : read;
     }
 
     /// <summary>Loads a sheet list and guesses its column mapping (F2).</summary>
@@ -154,6 +225,12 @@ public partial class SheetViewModel : ObservableObject
             return "Load cancelled.";
         }
 
+        return await LoadFrom(path);
+    });
+
+    /// <summary>Reads a list (reading the project first if needed), guesses its mapping and validates every row.</summary>
+    private async Task<string> LoadFrom(string path)
+    {
         if (Project is null)
         {
             await ReadProjectCore();
@@ -174,9 +251,12 @@ public partial class SheetViewModel : ObservableObject
         (NumberColumn, NameColumn, TitleBlockColumn, ViewsColumn) = (guess.Number, guess.Name, guess.TitleBlock, guess.Views);
         _suspendValidation = false;
         Revalidate();
+        Log($"List loaded: {path} ({_table.Rows.Count} rows; mapping {(guess.IsComplete ? "found" : "incomplete")})");
+        OnPropertyChanged(nameof(EmptyHint));
+        OnPropertyChanged(nameof(CurrentStep));
         return guess.IsComplete ? $"Loaded {_table.Rows.Count} row(s) from {System.IO.Path.GetFileName(path)}."
             : "Loaded; choose the Sheet Number, Sheet Name and Title Block columns.";
-    });
+    }
 
     /// <summary>The mapping as chosen: the drop-downs, plus every other non-empty column as a sheet parameter.</summary>
     public ColumnMapping Mapping
@@ -262,6 +342,9 @@ public partial class SheetViewModel : ObservableObject
             Rows.Add(row);
         }
 
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(EmptyHint));
+
         UpdateCounts();
     }
 
@@ -304,7 +387,11 @@ public partial class SheetViewModel : ObservableObject
     /// <summary>The last run's result, for the checks.</summary>
     public BatchResult? LastRun { get; private set; }
 
-    private void Log(string line) => LogLines.Insert(0, $"{DateTime.Now:HH:mm:ss}  {line}");
+    private void Log(string line)
+    {
+        LogLines.Insert(0, $"{DateTime.Now:HH:mm:ss}  {line}");
+        _writeLog(line); // also the session log file
+    }
 
     private bool CanStart() => !IsBusy && _allRows.Any(r => r.IsChecked && r.CanRun);
 
@@ -354,6 +441,7 @@ public partial class SheetViewModel : ObservableObject
             }
 
             LastRun = total;
+            OnPropertyChanged(nameof(CurrentStep));
             Log($"Batch: {total.Summary} in {total.DurationMs / 1000.0:0.0} s");
             foreach (string failure in total.Failures)
             {

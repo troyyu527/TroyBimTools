@@ -23,6 +23,9 @@ public enum RowStatus
 
     /// <summary>The title block isn't in the project and no default is chosen (F4).</summary>
     TitleBlockNotFound,
+
+    /// <summary>The sheet exists and the row asks for nothing different: nothing to do (a register round trip).</summary>
+    Unchanged,
 }
 
 /// <summary>A validated row: what will happen, why, and what it resolved to in the project.</summary>
@@ -114,6 +117,12 @@ public static class ValidationRules
                 }
             }
 
+            if (sheet is not null && titleBlock is not null && sheet.TitleBlockTypeId is { } current && current != titleBlock.Id)
+            {
+                warned = true;
+                messages.Add($"Sheet {sheet.Number} keeps its title block; changing an existing sheet's title block isn't done here");
+            }
+
             var views = new List<ViewInfo>();
             foreach (string name in row.Views)
             {
@@ -122,6 +131,10 @@ public static class ValidationRules
                 {
                     warned = true;
                     messages.Add(problem!);
+                }
+                else if (string.Equals(view.PlacedOnSheet, row.Number, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Already on this very sheet (a register lists each sheet's views): nothing to place, nothing to say.
                 }
                 else if (view.PlacedOnSheet is not null && !CanBeOnSeveralSheets(view))
                 {
@@ -143,7 +156,11 @@ public static class ValidationRules
                 }
             }
 
-            RowStatus status = blocking ?? (sheet is not null ? RowStatus.WillUpdate : warned ? RowStatus.ReadyWithWarnings : RowStatus.Ready);
+            bool unchanged = sheet is not null && !warned && views.Count == 0 && sheet.Name == row.Name
+                             && row.Parameters.Where(p => !string.IsNullOrWhiteSpace(p.Value))
+                                 .All(p => string.Equals(sheet.Parameters.GetValueOrDefault(p.Key) ?? "", p.Value.Trim(), StringComparison.Ordinal));
+            RowStatus status = blocking ?? (unchanged ? RowStatus.Unchanged
+                : sheet is not null ? RowStatus.WillUpdate : warned ? RowStatus.ReadyWithWarnings : RowStatus.Ready);
             result.Add(new ValidatedRow(row, status, messages, titleBlock, views, sheet));
         }
 

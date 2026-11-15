@@ -36,6 +36,7 @@ public partial class SheetRowViewModel : ObservableObject
     public string Severity => Row.Status switch
     {
         RowStatus.Ready => "ok",
+        RowStatus.Unchanged => "neutral",
         RowStatus.WillUpdate or RowStatus.ReadyWithWarnings => "warning",
         _ => "problem",
     };
@@ -60,6 +61,7 @@ public partial class SheetRowViewModel : ObservableObject
         RowStatus.NumberExists => "Number exists",
         RowStatus.InvalidCharacters => "Invalid characters",
         RowStatus.TitleBlockNotFound => "Title block not found",
+        RowStatus.Unchanged => "Unchanged",
         _ => status.ToString(),
     };
 }
