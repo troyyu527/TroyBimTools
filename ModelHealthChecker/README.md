@@ -21,6 +21,8 @@ Revit asks once per unsigned add-in whether to load it; choose **Always Load**.
 ## Using the pane
 
 Open a model, then **Troy BIM Tools → Health Pane**. The button is greyed out until a model is open.
+The pane is hidden until you open it the first time; after that Revit remembers whether you left it
+open or closed. It docks on the right; drag its title to move it.
 
 | Control | What it does |
 |---|---|

@@ -19,5 +19,7 @@ public sealed class HealthPaneProvider : IDockablePaneProvider
     {
         data.FrameworkElement = _content;
         data.InitialState = new DockablePaneState { DockPosition = DockPosition.Right };
+        // Hidden until the user clicks Health Pane; after that Revit remembers whether it was open.
+        data.VisibleByDefault = false;
     }
 }
