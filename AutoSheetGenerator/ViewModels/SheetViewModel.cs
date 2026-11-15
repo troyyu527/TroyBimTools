@@ -6,69 +6,283 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AutoSheetGenerator.ViewModels;
 
+/// <summary>A choice in a column drop-down: the column's index (-1 = not used) and its header.</summary>
+public sealed record ColumnOption(int Index, string Label);
+
 /// <summary>
-/// The Auto-Sheet Generator window's state and actions. Revit is reached only through IRevitGateway, so the
-/// window stays modeless and the view model is tested with a fake.
+/// The Auto-Sheet Generator window's state and actions: load a list, map its columns, set the global values
+/// and options, and see every row validated against the project before anything changes (F2–F5, N2).
+/// Revit is reached only through IRevitGateway, so the view model is tested with fakes.
 /// </summary>
 public partial class SheetViewModel : ObservableObject
 {
-    private readonly IRevitGateway _revit;
+    public const string AllStatuses = "All rows";
 
-    public SheetViewModel(IRevitGateway revit)
+    private readonly IRevitGateway _revit;
+    private readonly ISheetListSource _lists;
+    private SheetTable? _table;
+    private IReadOnlyList<SheetRowViewModel> _allRows = Array.Empty<SheetRowViewModel>();
+
+    /// <summary>Rows the user unticked, by row number, so a revalidation keeps their choice.</summary>
+    private readonly HashSet<int> _unticked = new();
+
+    private bool _suspendValidation;
+
+    public SheetViewModel(IRevitGateway revit, ISheetListSource lists, IUserPrompts prompts)
     {
         _revit = revit;
+        _lists = lists;
+        Prompts = prompts;
     }
 
-    /// <summary>The project as last read: title blocks, sheets, views.</summary>
+    /// <summary>Settable so the unattended in-Revit checks can answer the dialogs.</summary>
+    internal IUserPrompts Prompts { get; set; }
+
     [ObservableProperty]
     private ProjectSnapshot? _project;
 
-    public ObservableCollection<TitleBlockInfo> TitleBlocks { get; } = new();
+    [ObservableProperty]
+    private string _sourcePath = "";
+
+    public ObservableCollection<ColumnOption> Columns { get; } = new();
+
+    public ObservableCollection<TitleBlockInfo?> TitleBlocks { get; } = new();
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CreateSheetCommand))]
-    private TitleBlockInfo? _titleBlock;
+    private int _numberColumn = -1;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CreateSheetCommand))]
-    private string _sheetNumber = "";
+    private int _nameColumn = -1;
 
     [ObservableProperty]
-    private string _sheetName = "";
+    private int _titleBlockColumn = -1;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(CreateSheetCommand))]
+    private int _viewsColumn = -1;
+
+    /// <summary>The title block for rows whose title block isn't found (F4); null = such rows are blocked.</summary>
+    [ObservableProperty]
+    private TitleBlockInfo? _defaultTitleBlock;
+
+    /// <summary>Update the name and parameters of sheets whose number exists, instead of refusing them (F7).</summary>
+    [ObservableProperty]
+    private bool _updateExisting;
+
+    // Global values for Project Information (F5), filled in from the project when it is read.
+    [ObservableProperty]
+    private string _projectNumber = "";
+
+    [ObservableProperty]
+    private string _projectName = "";
+
+    [ObservableProperty]
+    private string _clientName = "";
+
+    [ObservableProperty]
+    private string _issueDate = "";
+
+    [ObservableProperty]
+    private bool _writeProjectInformation;
+
+    public ObservableCollection<SheetRowViewModel> Rows { get; } = new();
+
+    public ObservableCollection<string> StatusFilters { get; } = new() { AllStatuses };
+
+    [ObservableProperty]
+    private string _statusFilter = AllStatuses;
+
+    [ObservableProperty]
+    private string _counts = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(LoadListCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
-    private string _status = "Press Read project to load the title blocks and sheets.";
+    private string _status = "Read the project, then load a sheet list (.xlsx or .csv).";
+
+    /// <summary>Every validated row, whatever the filter shows (for Start, and for the checks).</summary>
+    public IReadOnlyList<SheetRowViewModel> AllRows => _allRows;
+
+    partial void OnNumberColumnChanged(int value) => Revalidate();
+
+    partial void OnNameColumnChanged(int value) => Revalidate();
+
+    partial void OnTitleBlockColumnChanged(int value) => Revalidate();
+
+    partial void OnViewsColumnChanged(int value) => Revalidate();
+
+    partial void OnDefaultTitleBlockChanged(TitleBlockInfo? value) => Revalidate();
+
+    partial void OnUpdateExistingChanged(bool value) => Revalidate();
+
+    partial void OnStatusFilterChanged(string value) => ShowRows();
 
     private bool CanRun() => !IsBusy;
 
-    /// <summary>Reads title blocks, sheets and views of the active document.</summary>
+    /// <summary>Reads title blocks, sheets and views of the active document, and its Project Information.</summary>
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private Task ReadProjectAsync() => RunAsync(async () =>
+    private Task ReadProjectAsync() => RunAsync(ReadProjectCore);
+
+    private async Task<string> ReadProjectCore()
     {
         Project = await _revit.ReadProjectAsync();
+        _suspendValidation = true;
         TitleBlocks.Clear();
+        TitleBlocks.Add(null); // "(none)": rows with an unknown title block are blocked
         foreach (TitleBlockInfo tb in Project.TitleBlocks)
         {
             TitleBlocks.Add(tb);
         }
 
-        TitleBlock = TitleBlocks.FirstOrDefault();
-        return $"{Project.TitleBlocks.Count} title block type(s), {Project.Sheets.Count} sheet(s), {Project.Views.Count} view(s).";
-    });
+        ProjectNumber = Project.ProjectInformation.GetValueOrDefault("PROJECT_NUMBER") ?? "";
+        ProjectName = Project.ProjectInformation.GetValueOrDefault("PROJECT_NAME") ?? "";
+        ClientName = Project.ProjectInformation.GetValueOrDefault("CLIENT_NAME") ?? "";
+        IssueDate = Project.ProjectInformation.GetValueOrDefault("PROJECT_ISSUE_DATE") ?? "";
+        _suspendValidation = false;
+        Revalidate();
+        return $"{Project.ModelTitle}: {Project.TitleBlocks.Count} title block type(s), {Project.Sheets.Count} sheet(s), {Project.Views.Count} view(s).";
+    }
 
-    private bool CanCreate() => !IsBusy && TitleBlock is not null && !string.IsNullOrWhiteSpace(SheetNumber);
-
-    /// <summary>Step 1 spike: creates one sheet through the ExternalEvent.</summary>
-    [RelayCommand(CanExecute = nameof(CanCreate))]
-    private Task CreateSheetAsync() => RunAsync(async () =>
+    /// <summary>Loads a sheet list and guesses its column mapping (F2).</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task LoadListAsync() => RunAsync(async () =>
     {
-        long id = await _revit.CreateSheetAsync(SheetNumber.Trim(), SheetName.Trim(), TitleBlock!.Id);
-        return $"Created sheet {SheetNumber.Trim()} (id {id}).";
+        string? path = Prompts.AskSheetListPath();
+        if (path is null)
+        {
+            return "Load cancelled.";
+        }
+
+        if (Project is null)
+        {
+            await ReadProjectCore();
+        }
+
+        _table = await Task.Run(() => _lists.Read(path));
+        SourcePath = path;
+        _unticked.Clear();
+        ColumnMapping guess = ColumnMapping.Guess(_table.Headers);
+        _suspendValidation = true;
+        Columns.Clear();
+        Columns.Add(new ColumnOption(-1, "(not used)"));
+        for (int i = 0; i < _table.Headers.Count; i++)
+        {
+            Columns.Add(new ColumnOption(i, $"{ColumnLetter(i)} – {_table.Headers[i]}"));
+        }
+
+        (NumberColumn, NameColumn, TitleBlockColumn, ViewsColumn) = (guess.Number, guess.Name, guess.TitleBlock, guess.Views);
+        _suspendValidation = false;
+        Revalidate();
+        return guess.IsComplete ? $"Loaded {_table.Rows.Count} row(s) from {System.IO.Path.GetFileName(path)}."
+            : "Loaded; choose the Sheet Number, Sheet Name and Title Block columns.";
     });
+
+    /// <summary>The mapping as chosen: the drop-downs, plus every other non-empty column as a sheet parameter.</summary>
+    public ColumnMapping Mapping
+    {
+        get
+        {
+            ColumnMapping guess = ColumnMapping.Guess(_table?.Headers ?? Array.Empty<string>());
+            int[] used = { NumberColumn, NameColumn, TitleBlockColumn, ViewsColumn };
+            var parameters = (_table?.Headers ?? Array.Empty<string>())
+                .Select((h, i) => (Header: h.Trim(), Index: i))
+                .Where(c => c.Header.Length > 0 && !used.Contains(c.Index))
+                .ToDictionary(c => c.Index, c => guess.Parameters.GetValueOrDefault(c.Index) ?? "NAME:" + c.Header);
+            return new ColumnMapping(NumberColumn, NameColumn, TitleBlockColumn, ViewsColumn, parameters);
+        }
+    }
+
+    /// <summary>Validates every row again (F3) — after loading, and whenever the mapping or an option changes.</summary>
+    private void Revalidate()
+    {
+        if (_suspendValidation)
+        {
+            return;
+        }
+
+        foreach (SheetRowViewModel row in _allRows.Where(r => r.CanRun && !r.IsChecked))
+        {
+            _unticked.Add(row.RowNumber);
+        }
+
+        ColumnMapping mapping = Mapping;
+        if (Project is null || _table is null || !mapping.IsComplete)
+        {
+            _allRows = Array.Empty<SheetRowViewModel>();
+            ShowRows();
+            return;
+        }
+
+        IReadOnlyList<ValidatedRow> validated = ValidationRules.Validate(mapping.Apply(_table), Project,
+            new ValidationOptions(DefaultTitleBlock, UpdateExisting));
+        _allRows = validated.Select(v => new SheetRowViewModel(v, !_unticked.Contains(v.Request.RowNumber))).ToList();
+        foreach (SheetRowViewModel row in _allRows)
+        {
+            row.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SheetRowViewModel.IsChecked))
+                {
+                    if (row.IsChecked)
+                    {
+                        _unticked.Remove(row.RowNumber);
+                    }
+                    else
+                    {
+                        _unticked.Add(row.RowNumber);
+                    }
+
+                    UpdateCounts();
+                }
+            };
+        }
+
+        string keep = StatusFilter;
+        StatusFilters.Clear();
+        StatusFilters.Add(AllStatuses);
+        foreach (string status in _allRows.Select(r => r.Status).Distinct())
+        {
+            StatusFilters.Add(status);
+        }
+
+        StatusFilter = StatusFilters.Contains(keep) ? keep : AllStatuses;
+        ShowRows();
+    }
+
+    private void ShowRows()
+    {
+        Rows.Clear();
+        foreach (SheetRowViewModel row in _allRows.Where(r => StatusFilter == AllStatuses || r.Status == StatusFilter))
+        {
+            Rows.Add(row);
+        }
+
+        UpdateCounts();
+    }
+
+    private void UpdateCounts()
+    {
+        if (_allRows.Count == 0)
+        {
+            Counts = "";
+            return;
+        }
+
+        string byStatus = string.Join(" · ", _allRows.GroupBy(r => r.Row.Status).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.First().Status.ToLowerInvariant()}"));
+        Counts = $"{_allRows.Count} rows: {byStatus} — {_allRows.Count(r => r.IsChecked)} ticked to run";
+    }
+
+    /// <summary>"A", "B", … "AA" for a 0-based column index, as Excel names columns.</summary>
+    internal static string ColumnLetter(int index)
+    {
+        string letters = "";
+        for (int n = index + 1; n > 0; n = (n - 1) / 26)
+        {
+            letters = (char)('A' + (n - 1) % 26) + letters;
+        }
+
+        return letters;
+    }
 
     /// <summary>Runs an action with the busy flag; its result or error goes to the status line.</summary>
     private async Task RunAsync(Func<Task<string>> action)

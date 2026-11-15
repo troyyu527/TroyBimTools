@@ -53,7 +53,7 @@ public class App : IExternalApplication
     {
         if (Window is null)
         {
-            Window = new SheetWindow { DataContext = new SheetViewModel(Gateway) };
+            Window = new SheetWindow { DataContext = new SheetViewModel(Gateway, new SheetListReader(), new UserPrompts()) };
             new WindowInteropHelper(Window).Owner = revitWindow;
             Window.Closed += (_, _) => Window = null;
         }

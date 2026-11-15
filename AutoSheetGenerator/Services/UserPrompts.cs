@@ -1,0 +1,20 @@
+using Microsoft.Win32;
+
+namespace AutoSheetGenerator.Services;
+
+/// <summary>Questions the window asks the user (file dialogs); tests and in-Revit checks answer them.</summary>
+public interface IUserPrompts
+{
+    /// <summary>The sheet list to load (.xlsx or .csv); null when the user cancels.</summary>
+    string? AskSheetListPath();
+}
+
+/// <summary>The real dialogs.</summary>
+public sealed class UserPrompts : IUserPrompts
+{
+    public string? AskSheetListPath()
+    {
+        var dialog = new OpenFileDialog { Filter = "Sheet list (*.xlsx;*.csv)|*.xlsx;*.csv", CheckFileExists = true };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+}

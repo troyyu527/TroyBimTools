@@ -9,7 +9,7 @@ namespace AutoSheetGenerator.Services;
 /// Reads a sheet list (F2) from .xlsx (the first worksheet) or .csv (comma or semicolon, quotes allowed)
 /// into a SheetTable: the first non-empty row is the header row, every later row is data.
 /// </summary>
-public sealed class SheetListReader
+public sealed class SheetListReader : ISheetListSource
 {
     public SheetTable Read(string path) =>
         Path.GetExtension(path).ToLowerInvariant() switch
