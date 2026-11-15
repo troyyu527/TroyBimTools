@@ -1,10 +1,7 @@
-using System.Reflection;
-using System.Windows.Interop;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using ModelHealthChecker.ViewModels;
-using ModelHealthChecker.Views;
+using TroyBimTools.Common;
 
 namespace ModelHealthChecker.Commands;
 
@@ -12,19 +9,13 @@ namespace ModelHealthChecker.Commands;
 [Transaction(TransactionMode.ReadOnly)]
 public class AboutCommand : IExternalCommand
 {
+    public const string Description =
+        "Checks a Revit model against rules, lists the issues with a health score, " +
+        "and shows you where they are. It only checks: it never changes model data.";
+
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
-        string? version = typeof(AboutCommand).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-
-        var window = new AboutWindow
-        {
-            DataContext = new AboutViewModel(version, commandData.Application.Application.VersionName),
-        };
-        // Keep the dialog on top of Revit's main window.
-        new WindowInteropHelper(window).Owner = commandData.Application.MainWindowHandle;
-        window.ShowDialog();
-
+        AboutDialog.Show(commandData.Application, typeof(AboutCommand).Assembly, "Model Health Checker", Description);
         return Result.Succeeded;
     }
 }

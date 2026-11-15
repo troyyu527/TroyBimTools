@@ -1,7 +1,8 @@
-<Window x:Class="ModelHealthChecker.Views.AboutWindow"
+<!-- The About dialog every Troy BIM Tools add-in shows; its text comes from an AboutInfo. -->
+<Window x:Class="TroyBimTools.Common.AboutDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="About Model Health Checker"
+        Title="{Binding Title, StringFormat=About {0}}"
         Width="420" SizeToContent="Height"
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False" Background="White" FontFamily="Segoe UI">

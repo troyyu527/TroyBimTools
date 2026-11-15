@@ -1,26 +1,26 @@
-namespace ModelHealthChecker.ViewModels;
+namespace TroyBimTools.Common;
 
-/// <summary>Text shown in the About dialog. No Revit types, so it is tested and previewed without Revit.</summary>
-public class AboutViewModel
+/// <summary>Text shown in an add-in's About dialog. No Revit types, so it is tested and previewed without Revit.</summary>
+public sealed class AboutInfo
 {
-    public AboutViewModel(string? informationalVersion, string? revitVersionName)
+    public AboutInfo(string title, string description, string? informationalVersion, string? revitVersionName)
     {
+        Title = title;
+        Description = description;
         Version = FormatVersion(informationalVersion);
         Host = string.IsNullOrWhiteSpace(revitVersionName) ? "Not running in Revit" : revitVersionName;
     }
 
-    public string Title => "Model Health Checker";
+    public string Title { get; }
 
-    public string Description =>
-        "Checks a Revit model against rules, lists the issues with a health score, " +
-        "and shows you where they are. It only checks: it never changes model data.";
+    public string Description { get; }
 
     public string Version { get; }
 
     public string Host { get; }
 
     /// <summary>"0.1.0+a473852..." (the build adds the git commit) becomes "0.1.0".</summary>
-    internal static string FormatVersion(string? informationalVersion)
+    public static string FormatVersion(string? informationalVersion)
     {
         if (string.IsNullOrWhiteSpace(informationalVersion))
         {
