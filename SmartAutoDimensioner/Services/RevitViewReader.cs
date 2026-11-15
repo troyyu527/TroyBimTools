@@ -43,7 +43,9 @@ public sealed class RevitViewReader
         {
             if (wall.Location is LocationCurve { Curve: Line line })
             {
-                walls.Add(new WallInfo(wall.Id.Value, wall.WallType.Name, Pt(line.GetEndPoint(0)), Pt(line.GetEndPoint(1)), Mm(wall.Width)));
+                var (startFace, endFace) = ReferenceFinder.WallEnds(wall, view);
+                walls.Add(new WallInfo(wall.Id.Value, wall.WallType.Name, Pt(line.GetEndPoint(0)), Pt(line.GetEndPoint(1)), Mm(wall.Width),
+                    startFace?.At, endFace?.At));
             }
         }
 

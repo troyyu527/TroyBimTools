@@ -165,9 +165,9 @@ public static class StringPlanner
     }
 
     /// <summary>
-    /// F5: per straight wall with hosted doors or windows, one string from the wall's start through each
-    /// opening's center to the wall's end, on the wall's outer side (away from the middle of all walls), half
-    /// the wall width plus the offset from the location line.
+    /// F5: per straight wall with hosted doors or windows, one string from the wall's start face through each
+    /// opening's center to the wall's end face, on the wall's outer side (away from the middle of all walls),
+    /// half the wall width plus the offset from the location line. An end without a face is left out.
     /// </summary>
     public static PlanResult PlanOpenings(IReadOnlyList<WallInfo> walls, IReadOnlyList<InstanceInfo> openings, DimensionOptions options)
     {
@@ -193,7 +193,17 @@ public static class StringPlanner
             }
 
             Pt2 d = Normalize(Sub(wall.End, wall.Start));
-            var refs = new List<(double At, RefKey Ref)> { (0, new RefKey(wall.Id, RefKind.WallStart)), (length, new RefKey(wall.Id, RefKind.WallEnd)) };
+            var refs = new List<(double At, RefKey Ref)>();
+            if (wall.StartAt is { } startAt)
+            {
+                refs.Add((startAt, new RefKey(wall.Id, RefKind.WallStart)));
+            }
+
+            if (wall.EndAt is { } endAt)
+            {
+                refs.Add((endAt, new RefKey(wall.Id, RefKind.WallEnd)));
+            }
+
             foreach (InstanceInfo opening in hosted)
             {
                 RefKind? kind = PlaneAcross(opening, d, options.AngleToleranceDegrees);
@@ -223,9 +233,14 @@ public static class StringPlanner
                 }
             }
 
-            if (kept.Count < 3)
+            if (kept.Count < 2 || kept.All(k => k.Item.Kind is RefKind.WallStart or RefKind.WallEnd))
             {
-                continue; // only the wall's ends are left
+                foreach (var k in kept.Where(k => byId.ContainsKey(k.Item.ElementId)))
+                {
+                    skipped.Add(Skip(byId[k.Item.ElementId], "its wall has no end face to dimension to"));
+                }
+
+                continue;
             }
 
             Pt2 n = Perp(d);

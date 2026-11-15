@@ -5,8 +5,11 @@ namespace SmartAutoDimensioner.Services;
 
 /// <summary>
 /// Creates the planned strings in a plan view (F7): one TransactionGroup, assimilated, so the user undoes the
-/// whole run in one step; each string in its own SubTransaction, so a string Revit refuses rolls back alone.
-/// Each created dimension's segments are read back and compared with the plan (N2).
+/// whole run in one step; inside it each string has its own Transaction, so Revit checks each one on commit
+/// and a string it refuses (an exception, or an error such as "references have become invalid") rolls back
+/// alone. An openings string is then retried without the wall's end faces (some wall ends, e.g. of layered
+/// exterior walls, can't be dimensioned to); otherwise it is reported with Revit's message. Each kept
+/// dimension's segments are read back after its commit (N2).
 /// </summary>
 public sealed class RevitDimensionWriter
 {
@@ -33,53 +36,80 @@ public sealed class RevitDimensionWriter
 
         using var group = new TransactionGroup(doc, UndoName);
         group.Start();
-        using var transaction = new Transaction(doc, UndoName);
-        FailureHandlingOptions options = transaction.GetFailureHandlingOptions();
-        options.SetFailuresPreprocessor(new DeleteWarnings());
-        transaction.SetFailureHandlingOptions(options);
-        transaction.Start();
-
         foreach (DimensionString planned in strings)
         {
-            using var sub = new SubTransaction(doc);
-            sub.Start();
-            try
+            var (dimension, problem) = TryCreate(doc, view, planned, type, z);
+            if (dimension is null)
             {
-                var references = new ReferenceArray();
-                foreach (RefKey key in planned.Refs)
+                foreach (DimensionString fallback in planned.Fallbacks())
                 {
-                    var (reference, problem) = _finder.Find(doc, key);
-                    if (reference is null)
+                    (dimension, _) = TryCreate(doc, view, fallback, type, z);
+                    if (dimension is not null)
                     {
-                        throw new InvalidOperationException(problem);
+                        break;
                     }
-
-                    references.Append(reference);
                 }
-
-                XYZ start = Xyz(planned.LineStart, z), end = Xyz(planned.LineEnd, z);
-                Line line = Line.CreateBound(start, end);
-                Dimension dimension = type is null
-                    ? doc.Create.NewDimension(view, line, references)
-                    : doc.Create.NewDimension(view, line, references, type);
-                created.Add(new CreatedDimension(planned.Label, dimension.Id.Value, planned.Segments, Measured(dimension)));
-                sub.Commit();
             }
-            catch (Exception ex)
+
+            if (dimension is null)
             {
-                sub.RollBack();
-                failed.Add(new FailedString(planned.Label, ex.Message));
+                failed.Add(new FailedString(planned.Label, problem ?? "Revit rolled it back"));
+            }
+            else
+            {
+                created.Add(dimension);
             }
         }
 
-        if (transaction.Commit() != TransactionStatus.Committed)
+        if (created.Count == 0)
         {
-            group.RollBack();
-            return (Array.Empty<CreatedDimension>(), strings.Select(s => new FailedString(s.Label, "Revit rolled the run back")).ToList());
+            group.RollBack(); // nothing to undo: leave no empty undo step
+        }
+        else
+        {
+            group.Assimilate();
         }
 
-        group.Assimilate();
         return (created, failed);
+    }
+
+    /// <summary>One string in its own transaction: the created dimension, or Revit's reason for refusing it.</summary>
+    private (CreatedDimension? Created, string? Problem) TryCreate(Document doc, ViewPlan view, DimensionString planned, DimensionType? type, double z)
+    {
+        using var transaction = new Transaction(doc, planned.Label);
+        var failures = new RollBackOnError();
+        FailureHandlingOptions options = transaction.GetFailureHandlingOptions();
+        options.SetFailuresPreprocessor(failures);
+        options.SetClearAfterRollback(true);
+        transaction.SetFailureHandlingOptions(options);
+        transaction.Start();
+        try
+        {
+            var references = new ReferenceArray();
+            foreach (RefKey key in planned.Refs)
+            {
+                var (reference, problem) = _finder.Find(doc, view, key);
+                references.Append(reference ?? throw new InvalidOperationException(problem));
+            }
+
+            Line line = Line.CreateBound(Xyz(planned.LineStart, z), Xyz(planned.LineEnd, z));
+            Dimension dimension = type is null
+                ? doc.Create.NewDimension(view, line, references)
+                : doc.Create.NewDimension(view, line, references, type);
+            ElementId id = dimension.Id;
+            return transaction.Commit() == TransactionStatus.Committed && doc.GetElement(id) is Dimension kept
+                ? (new CreatedDimension(planned.Label, id.Value, planned.Segments, Measured(kept)), null)
+                : (null, failures.Error ?? "Revit rolled it back");
+        }
+        catch (Exception ex)
+        {
+            if (transaction.HasStarted() && !transaction.HasEnded())
+            {
+                transaction.RollBack();
+            }
+
+            return (null, ex.Message);
+        }
     }
 
     /// <summary>The dimension's segment values in mm (one value when it has a single segment).</summary>
@@ -90,9 +120,14 @@ public sealed class RevitDimensionWriter
 
     private static XYZ Xyz(Pt2 p, double z) => new(p.X / MmPerFoot, p.Y / MmPerFoot, z);
 
-    /// <summary>Deletes warnings so no dialog cancels the run; errors still roll back.</summary>
-    private sealed class DeleteWarnings : IFailuresPreprocessor
+    /// <summary>
+    /// Deletes warnings so no dialog stops the run; on an error it keeps Revit's message and rolls the
+    /// string's transaction back without a dialog. It never deletes model elements.
+    /// </summary>
+    private sealed class RollBackOnError : IFailuresPreprocessor
     {
+        public string? Error { get; private set; }
+
         public FailureProcessingResult PreprocessFailures(FailuresAccessor failures)
         {
             foreach (FailureMessageAccessor message in failures.GetFailureMessages())
@@ -101,9 +136,13 @@ public sealed class RevitDimensionWriter
                 {
                     failures.DeleteWarning(message);
                 }
+                else
+                {
+                    Error ??= message.GetDescriptionText();
+                }
             }
 
-            return FailureProcessingResult.Continue;
+            return Error is null ? FailureProcessingResult.Continue : FailureProcessingResult.ProceedWithRollBack;
         }
     }
 }

@@ -27,8 +27,8 @@ public partial class DimensionViewModel : ObservableObject
     [ObservableProperty]
     private string _status = "Click Refresh to read the active view.";
 
-    /// <summary>The targets Run dimensions. Steps 3–4: grids and columns; doors and windows follow in Step 5.</summary>
-    public DimensionTargets Targets { get; set; } = new(Grids: true, Columns: true, Doors: false, Windows: false);
+    /// <summary>The targets Run dimensions (check boxes for them come in Step 6).</summary>
+    public DimensionTargets Targets { get; set; } = new();
 
     /// <summary>The offset from the elements in paper millimetres (F6).</summary>
     [ObservableProperty]

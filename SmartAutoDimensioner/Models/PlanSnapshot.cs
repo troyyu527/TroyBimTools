@@ -11,8 +11,11 @@ public sealed record Box2(double MinX, double MinY, double MaxX, double MaxY);
 /// <summary>A grid as seen in plan: its two ends, or a flag when it is curved (curved grids aren't dimensioned).</summary>
 public sealed record GridInfo(long Id, string Name, Pt2 Start, Pt2 End, bool IsCurved);
 
-/// <summary>A straight wall's location line and width.</summary>
-public sealed record WallInfo(long Id, string TypeName, Pt2 Start, Pt2 End, double Width);
+/// <summary>
+/// A straight wall's location line and width, and where its end faces are, in mm along the line from Start
+/// (joins move them: an end is extended or trimmed by about half a wall width). Null: no end face to dimension to.
+/// </summary>
+public sealed record WallInfo(long Id, string TypeName, Pt2 Start, Pt2 End, double Width, double? StartAt = null, double? EndAt = null);
 
 /// <summary>
 /// A point-placed family instance (column, door, window): its position, facing and hand directions, host
