@@ -21,5 +21,8 @@ public interface IRevitGateway
     /// </summary>
     Task<System.Windows.FrameworkElement> CreateSheetPreviewAsync(long sheetId);
 
+    /// <summary>Exports the sheets to PDF and/or DWG in the folder (F10); refused in Viewer mode.</summary>
+    Task<ExportResult> ExportAsync(string folder, IReadOnlyList<ExportItem> items, ExportOptions options);
+
     Task<BatchResult> RunBatchAsync(IReadOnlyList<SheetJob> jobs, IReadOnlyDictionary<string, string>? projectInformation, string undoName);
 }

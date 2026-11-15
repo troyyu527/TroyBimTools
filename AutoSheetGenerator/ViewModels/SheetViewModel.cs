@@ -95,7 +95,7 @@ public partial class SheetViewModel : ObservableObject
     private string _counts = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(LoadListCommand), nameof(StartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(LoadListCommand), nameof(StartCommand), nameof(ExportCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -239,6 +239,7 @@ public partial class SheetViewModel : ObservableObject
         }
 
         StartCommand.NotifyCanExecuteChanged();
+        ExportCommand.NotifyCanExecuteChanged();
 
         string keep = StatusFilter;
         StatusFilters.Clear();
@@ -377,6 +378,66 @@ public partial class SheetViewModel : ObservableObject
             IsBusy = IsRunning = false;
         }
     }
+
+    // Export (F10): formats, naming rule; plan questions P1/P2 defaults: one PDF per sheet, combined as an option.
+    [ObservableProperty]
+    private bool _exportPdf = true;
+
+    [ObservableProperty]
+    private bool _exportDwg;
+
+    [ObservableProperty]
+    private bool _combinePdf;
+
+    [ObservableProperty]
+    private string _namingRule = FileNameRule.Default;
+
+    /// <summary>The last export's result, for the checks.</summary>
+    public ExportResult? LastExport { get; private set; }
+
+    /// <summary>The sheets Export writes: every row whose sheet is in the model (existing, or made by a run), with its file name.</summary>
+    public IReadOnlyList<ExportItem> ExportItems
+    {
+        get
+        {
+            var rows = _allRows.Where(r => r.Row.ExistingSheet is not null).GroupBy(r => r.Row.ExistingSheet!.Id).Select(g => g.First()).ToList();
+            IReadOnlyList<string> names = FileNameRule.ApplyAll(NamingRule, rows.Select(r => (r.Row.ExistingSheet!.Number, r.Row.ExistingSheet.Name,
+                r.Row.ExistingSheet.Parameters.GetValueOrDefault("BIP:SHEET_CURRENT_REVISION"))));
+            return rows.Select((r, i) => new ExportItem(r.Row.ExistingSheet!.Id, r.Row.ExistingSheet.Number, names[i])).ToList();
+        }
+    }
+
+    private bool CanExport() => !IsBusy && (ExportPdf || ExportDwg) && ExportItems.Count > 0;
+
+    /// <summary>
+    /// Export (F10): the sheets of the list that are in the model, named by the rule, to a folder the user picks.
+    /// Revit refuses exports in Viewer mode; each refusal is listed in the log.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private Task ExportAsync() => RunAsync(async () =>
+    {
+        string? folder = Prompts.AskExportFolder();
+        if (folder is null)
+        {
+            return "Export cancelled.";
+        }
+
+        IReadOnlyList<ExportItem> items = ExportItems;
+        string combined = FileNameRule.Apply("{Number}", $"{Project?.ModelTitle ?? "Sheets"} combined", "", null);
+        ExportResult result = await _revit.ExportAsync(folder, items, new ExportOptions(ExportPdf, ExportDwg, CombinePdf, combined));
+        LastExport = result;
+        Log($"Export of {items.Count} sheet(s) to {folder}: {result.Summary}");
+        foreach (string failure in result.Failures)
+        {
+            Log("  failed: " + failure);
+        }
+
+        return result.Summary + ".";
+    });
+
+    partial void OnExportPdfChanged(bool value) => ExportCommand.NotifyCanExecuteChanged();
+
+    partial void OnExportDwgChanged(bool value) => ExportCommand.NotifyCanExecuteChanged();
 
     /// <summary>The row whose sheet the preview shows.</summary>
     [ObservableProperty]

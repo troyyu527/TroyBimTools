@@ -201,8 +201,22 @@
                 <TextBlock Text="Run" Style="{StaticResource MutedText}" Margin="0,0,0,4" />
                 <ComboBox Margin="0,0,0,8" ItemsSource="{Binding ChunkSizes}" DisplayMemberPath="Label" SelectedValuePath="Index"
                           SelectedValue="{Binding ChunkSize}" />
-                <CheckBox Content="Update sheets whose number exists" IsChecked="{Binding UpdateExisting}"
+                <CheckBox Content="Update sheets whose number exists" IsChecked="{Binding UpdateExisting}" Margin="0,0,0,12"
                           ToolTip="A row whose sheet number is already in the project updates that sheet's name and parameters instead of being refused" />
+
+                <TextBlock Text="Export (the list's sheets in the model)" Style="{StaticResource PanelTitle}" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <CheckBox Content="PDF" IsChecked="{Binding ExportPdf}" Margin="0,0,14,0" />
+                    <CheckBox Content="One combined PDF" IsChecked="{Binding CombinePdf}" IsEnabled="{Binding ExportPdf}" Margin="0,0,14,0" />
+                    <CheckBox Content="DWG" IsChecked="{Binding ExportDwg}" />
+                </StackPanel>
+                <DockPanel Margin="0,2,0,6">
+                    <TextBlock DockPanel.Dock="Left" Text="File names" Style="{StaticResource FieldLabel}" />
+                    <TextBox Text="{Binding NamingRule, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Tokens: {Number}, {Name}, {Revision}. Characters Windows forbids become _; duplicates get (2), (3)…" />
+                </DockPanel>
+                <Button Style="{StaticResource SecondaryButton}" Content="Export…" Command="{Binding ExportCommand}" HorizontalAlignment="Left"
+                        ToolTip="PDF and DWG use Revit's own exporters; Revit allows exporting only with a license (not in Viewer mode)" />
             </StackPanel>
         </ScrollViewer>
 

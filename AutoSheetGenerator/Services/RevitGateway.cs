@@ -27,6 +27,11 @@ public sealed class RevitGateway : IRevitGateway
     public Task<System.Windows.FrameworkElement> CreateSheetPreviewAsync(long sheetId) =>
         _requests.Enqueue<System.Windows.FrameworkElement>(app => new PreviewControl(ActiveDocument(app), new ElementId(sheetId)));
 
+    private readonly RevitExporter _exporter = new();
+
+    public Task<ExportResult> ExportAsync(string folder, IReadOnlyList<ExportItem> items, ExportOptions options) =>
+        _requests.Enqueue(app => _exporter.Export(ActiveDocument(app), folder, items, options));
+
     private static Document ActiveDocument(UIApplication app) =>
         app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");
 }

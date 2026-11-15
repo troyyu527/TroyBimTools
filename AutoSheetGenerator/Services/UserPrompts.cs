@@ -7,6 +7,9 @@ public interface IUserPrompts
 {
     /// <summary>The sheet list to load (.xlsx or .csv); null when the user cancels.</summary>
     string? AskSheetListPath();
+
+    /// <summary>The folder to export into; null when the user cancels.</summary>
+    string? AskExportFolder();
 }
 
 /// <summary>The real dialogs.</summary>
@@ -16,5 +19,11 @@ public sealed class UserPrompts : IUserPrompts
     {
         var dialog = new OpenFileDialog { Filter = "Sheet list (*.xlsx;*.csv)|*.xlsx;*.csv", CheckFileExists = true };
         return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    public string? AskExportFolder()
+    {
+        var dialog = new OpenFolderDialog { Title = "Export sheets to" };
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
 }
