@@ -36,6 +36,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="240" />
@@ -83,6 +85,17 @@
             </ScrollViewer>
         </DockPanel>
 
-        <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,8,0,0" />
+        <!-- Actions: export the ticked parameters of the ticked categories; cancel stops between categories. -->
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,10,0,0">
+            <Button Style="{StaticResource ActionButton}" Content="Export to Excel…" Command="{Binding ExportCommand}" />
+            <Button Style="{StaticResource ActionButton}" Content="Cancel" Command="{Binding ExportCancelCommand}"
+                    Background="{StaticResource MutedTextBrush}" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,2,0,6" />
+
+        <!-- Log (F9): newest first; also written to the session log file. -->
+        <ListBox Grid.Row="4" Grid.ColumnSpan="3" ItemsSource="{Binding LogLines}" Height="70"
+                 BorderBrush="{StaticResource BorderBrush}" FontFamily="Consolas" FontSize="11" />
     </Grid>
 </Window>

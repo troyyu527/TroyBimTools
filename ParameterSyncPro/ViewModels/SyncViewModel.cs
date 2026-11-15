@@ -14,14 +14,86 @@ namespace ParameterSyncPro.ViewModels;
 public partial class SyncViewModel : ObservableObject
 {
     private readonly IRevitGateway _revit;
+    private readonly IWorkbookService _workbook;
+    private readonly Action<string> _writeLog;
 
     /// <summary>Each category's parameter rows once loaded, so ticks survive switching between categories.</summary>
     private readonly Dictionary<string, IReadOnlyList<ParameterChoiceViewModel>> _parameters = new();
 
-    public SyncViewModel(IRevitGateway revit)
+    public SyncViewModel(IRevitGateway revit, IWorkbookService workbook, IUserPrompts prompts, Action<string>? writeLog = null)
     {
         _revit = revit;
+        _workbook = workbook;
+        Prompts = prompts;
+        _writeLog = writeLog ?? (_ => { });
     }
+
+    /// <summary>Settable so the unattended in-Revit checks can answer the dialogs.</summary>
+    internal IUserPrompts Prompts { get; set; }
+
+    /// <summary>The window's log (F9): one line per export, import or sync; also written to the log file.</summary>
+    public ObservableCollection<string> LogLines { get; } = new();
+
+    private void Log(string line)
+    {
+        string stamped = $"{DateTime.Now:HH:mm:ss}  {line}";
+        LogLines.Insert(0, stamped);
+        _writeLog(line);
+    }
+
+    /// <summary>
+    /// Export (F3): asks where to save, reads each chosen category through the ExternalEvent (one request per
+    /// category, so Cancel takes effect between them and Revit stays responsive), then writes the workbook
+    /// off Revit's thread.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExport), IncludeCancelCommand = true)]
+    private async Task ExportAsync(CancellationToken cancel)
+    {
+        var selection = Selection.Where(s => s.Parameters.Count > 0).ToList();
+        string? path = Prompts.AskSavePath($"Parameter Sync {DateTime.Now:yyyy-MM-dd}.xlsx");
+        if (path is null)
+        {
+            Status = "Export cancelled.";
+            return;
+        }
+
+        IsBusy = true;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var sheets = new List<CategorySheet>();
+            for (int i = 0; i < selection.Count; i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                Status = $"Reading {selection[i].Category.Name} ({i + 1} of {selection.Count})…";
+                sheets.Add(await _revit.ReadSheetAsync(selection[i].Category, selection[i].Parameters));
+            }
+
+            cancel.ThrowIfCancellationRequested();
+            Status = "Writing the workbook…";
+            await Task.Run(() => _workbook.Export(path, sheets), cancel);
+
+            string counts = string.Join(", ", sheets.Select(s => $"{s.Category.Name} {s.Rows.Count}"));
+            Status = $"Exported {sheets.Sum(s => s.Rows.Count)} rows in {watch.Elapsed.TotalSeconds:0.0} s to {path}.";
+            Log($"Export: {counts} → {path} ({watch.Elapsed.TotalSeconds:0.0} s)");
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Export cancelled; no file written.";
+            Log("Export cancelled");
+        }
+        catch (Exception ex)
+        {
+            Status = "Export failed: " + ex.Message;
+            Log("Export failed: " + ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private bool CanExport() => !IsBusy && Selection.Any(s => s.Parameters.Count > 0);
 
     public ObservableCollection<CategoryChoiceViewModel> Categories { get; } = new();
 
@@ -32,7 +104,7 @@ public partial class SyncViewModel : ObservableObject
     public ObservableCollection<ParameterChoiceViewModel> TypeParameters { get; } = new();
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(LoadCategoriesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LoadCategoriesCommand), nameof(ExportCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -63,7 +135,9 @@ public partial class SyncViewModel : ObservableObject
         Categories.Clear();
         foreach (CategoryInfo category in categories)
         {
-            Categories.Add(new CategoryChoiceViewModel(category));
+            var row = new CategoryChoiceViewModel(category);
+            row.PropertyChanged += (_, _) => ExportCommand.NotifyCanExecuteChanged();
+            Categories.Add(row);
         }
 
         SelectedCategory = null;
@@ -72,18 +146,22 @@ public partial class SyncViewModel : ObservableObject
 
     partial void OnSelectedCategoryChanged(CategoryChoiceViewModel? value)
     {
+        // Clear (or show, if already loaded) at once, so the previous category's rows never stay on screen
+        // while this one loads, where a tick would land on the wrong category.
+        ShowParameters();
         if (value is not null)
         {
             _ = RunAsync(async () =>
             {
                 IReadOnlyList<ParameterChoiceViewModel> rows = await RowsFor(value);
+                if (SelectedCategory != value)
+                {
+                    return Status; // the user moved on while this one loaded; its rows are kept for later
+                }
+
                 ShowParameters();
                 return $"{value.Info.Name}: {rows.Count(r => !r.Info.IsType)} instance and {rows.Count(r => r.Info.IsType)} type parameters.";
             });
-        }
-        else
-        {
-            ShowParameters();
         }
     }
 
@@ -121,6 +199,7 @@ public partial class SyncViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(Selection));
+        ExportCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Fills the two parameter lists from the selected category and the search text.</summary>

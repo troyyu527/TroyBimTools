@@ -13,4 +13,7 @@ public interface IRevitGateway
 
     /// <summary>A category's instance and type parameters (F2), e.g. for "OST_Doors".</summary>
     Task<IReadOnlyList<ParameterInfo>> GetParametersAsync(string builtInCategory);
+
+    /// <summary>One category's export data: every element with the chosen parameters' values (F3).</summary>
+    Task<CategorySheet> ReadSheetAsync(CategoryInfo category, IReadOnlyList<ParameterInfo> parameters);
 }

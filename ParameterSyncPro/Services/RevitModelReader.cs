@@ -40,6 +40,102 @@ public sealed class RevitModelReader
             .Concat(types.SelectMany(t => InfosOf(doc, t, isType: true))));
     }
 
+    /// <summary>
+    /// The export data of one category (F3): a column per chosen parameter and a row per element, numbers
+    /// converted from Revit's internal units to the project's display unit with UnitUtils (not
+    /// AsValueString, which rounds), so they stay editable numbers in Excel.
+    /// </summary>
+    public CategorySheet ReadSheet(Document doc, CategoryInfo category, IReadOnlyList<ParameterInfo> parameters)
+    {
+        Units units = doc.GetUnits();
+        var columns = parameters.Select(p => (Info: p, Unit: NumericUnit(units, p))).ToList();
+        List<ExportColumn> exportColumns = columns.Select(c => new ExportColumn(c.Info,
+            c.Unit is null ? null : LabelUtils.GetLabelForUnit(c.Unit), IsYesNo(c.Info))).ToList();
+
+        var typeCache = new Dictionary<long, Dictionary<string, Parameter>>();
+        var rows = new List<SheetRow>();
+        foreach (Element element in new FilteredElementCollector(doc).OfCategory(Enum.Parse<BuiltInCategory>(category.BuiltInCategory))
+                     .WhereElementIsNotElementType())
+        {
+            Dictionary<string, Parameter> own = ParametersByKey(element);
+            Element? type = doc.GetElement(element.GetTypeId());
+            Dictionary<string, Parameter>? typeParameters = type is null ? null
+                : typeCache.TryGetValue(type.Id.Value, out var cached) ? cached
+                : typeCache[type.Id.Value] = ParametersByKey(type);
+
+            var values = new Dictionary<string, CellValue>();
+            for (int i = 0; i < columns.Count; i++)
+            {
+                Dictionary<string, Parameter>? source = columns[i].Info.IsType ? typeParameters : own;
+                if (source is not null && source.TryGetValue(columns[i].Info.Key, out Parameter? parameter))
+                {
+                    values[exportColumns[i].Id] = CellOf(parameter, columns[i].Unit, exportColumns[i].IsYesNo);
+                }
+            }
+
+            rows.Add(new SheetRow(element.UniqueId, element.Id.Value, (type as ElementType)?.FamilyName, type?.Name, values));
+        }
+
+        return new CategorySheet(category, exportColumns, rows);
+    }
+
+    /// <summary>
+    /// The unit numbers are written in: the project's display unit, except composite ones that aren't a
+    /// single number (feet-and-fractional-inches → feet, fractional inches → inches, m+cm → meters).
+    /// </summary>
+    internal static ForgeTypeId? NumericUnit(Units units, ParameterInfo p)
+    {
+        if (p.StorageType != "Double" || p.SpecTypeId is null)
+        {
+            return null;
+        }
+
+        var spec = new ForgeTypeId(p.SpecTypeId);
+        if (!UnitUtils.IsMeasurableSpec(spec))
+        {
+            return null;
+        }
+
+        ForgeTypeId unit = units.GetFormatOptions(spec).GetUnitTypeId();
+        return unit.TypeId == UnitTypeId.FeetFractionalInches.TypeId ? UnitTypeId.Feet
+            : unit.TypeId == UnitTypeId.FractionalInches.TypeId ? UnitTypeId.Inches
+            : unit.TypeId == UnitTypeId.MetersCentimeters.TypeId ? UnitTypeId.Meters
+            : unit;
+    }
+
+    private static bool IsYesNo(ParameterInfo p) =>
+        p.StorageType == "Integer" && p.SpecTypeId == SpecTypeId.Boolean.YesNo.TypeId;
+
+    private static CellValue CellOf(Parameter parameter, ForgeTypeId? unit, bool isYesNo)
+    {
+        if (!parameter.HasValue)
+        {
+            return CellValue.Empty;
+        }
+
+        return parameter.StorageType switch
+        {
+            StorageType.Double when unit is not null => CellValue.Of(UnitUtils.ConvertFromInternalUnits(parameter.AsDouble(), unit)),
+            StorageType.Double => CellValue.Of(parameter.AsDouble()),
+            StorageType.Integer when isYesNo => CellValue.Of(parameter.AsInteger() == 1 ? "Yes" : "No"),
+            StorageType.Integer => CellValue.Of(parameter.AsInteger()),
+            StorageType.String => CellValue.Of(parameter.AsString()),
+            _ => CellValue.Of(parameter.AsValueString()), // ElementId: the name Revit shows (read-only column)
+        };
+    }
+
+    /// <summary>The element's parameters by key; the first wins when two share a name-only key.</summary>
+    private static Dictionary<string, Parameter> ParametersByKey(Element element)
+    {
+        var result = new Dictionary<string, Parameter>();
+        foreach (Parameter parameter in element.Parameters)
+        {
+            result.TryAdd(KeyOf(parameter), parameter);
+        }
+
+        return result;
+    }
+
     private static IEnumerable<ParameterInfo> InfosOf(Document doc, Element element, bool isType)
     {
         foreach (Parameter parameter in element.Parameters)

@@ -53,7 +53,7 @@ public class App : IExternalApplication
     {
         if (Window is null)
         {
-            Window = new SyncWindow { DataContext = new SyncViewModel(Gateway) };
+            Window = new SyncWindow { DataContext = new SyncViewModel(Gateway, new ExcelWorkbookService(), new UserPrompts(), Log.Info) };
             new WindowInteropHelper(Window).Owner = revitWindow;
             Window.Closed += (_, _) => Window = null;
         }

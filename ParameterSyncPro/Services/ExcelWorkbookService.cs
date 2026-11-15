@@ -1,10 +1,123 @@
 using ClosedXML.Excel;
+using ParameterSyncPro.Models;
 
 namespace ParameterSyncPro.Services;
 
 /// <summary>Reads and writes .xlsx workbooks with ClosedXML, so no Excel installation is needed (N3).</summary>
-public sealed class ExcelWorkbookService
+public sealed class ExcelWorkbookService : IWorkbookService
 {
+    private static readonly XLColor LockedFill = XLColor.FromHtml("#E9ECEF");
+    private static readonly XLColor HeaderFill = XLColor.FromHtml("#D5DAE0");
+
+    /// <summary>
+    /// Writes one worksheet per category (F3): headers in row 1, the hidden id row 2, then one row per element.
+    /// Key and read-only columns are grey and locked (the sheet is protected without a password, so only the
+    /// editable cells can be typed in); Yes/No columns get a dropdown; numbers are in the header's unit.
+    /// </summary>
+    public void Export(string path, IReadOnlyList<CategorySheet> sheets)
+    {
+        using var workbook = new XLWorkbook();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (CategorySheet data in sheets)
+        {
+            WriteSheet(workbook.AddWorksheet(SheetLayout.SheetName(data.Category.Name, used)), data);
+        }
+
+        workbook.SaveAs(path);
+    }
+
+    private static void WriteSheet(IXLWorksheet sheet, CategorySheet data)
+    {
+        int keyCount = SheetLayout.KeyColumns.Count;
+        int lastColumn = keyCount + data.Columns.Count;
+        int lastRow = SheetLayout.FirstDataRow + data.Rows.Count - 1;
+
+        for (int k = 0; k < keyCount; k++)
+        {
+            sheet.Cell(SheetLayout.HeaderRow, k + 1).Value = SheetLayout.KeyColumns[k].Header;
+            sheet.Cell(SheetLayout.IdRow, k + 1).Value = SheetLayout.KeyColumns[k].Id;
+        }
+
+        for (int c = 0; c < data.Columns.Count; c++)
+        {
+            sheet.Cell(SheetLayout.HeaderRow, keyCount + c + 1).Value = data.Columns[c].Header;
+            sheet.Cell(SheetLayout.IdRow, keyCount + c + 1).Value = data.Columns[c].Id;
+        }
+
+        int r = SheetLayout.FirstDataRow;
+        foreach (SheetRow row in data.Rows)
+        {
+            sheet.Cell(r, 1).Value = row.UniqueId;
+            sheet.Cell(r, 2).Value = row.ElementId;
+            sheet.Cell(r, 3).Value = row.FamilyName;
+            sheet.Cell(r, 4).Value = row.TypeName;
+            for (int c = 0; c < data.Columns.Count; c++)
+            {
+                if (row.Values.TryGetValue(data.Columns[c].Id, out CellValue? value))
+                {
+                    IXLCell cell = sheet.Cell(r, keyCount + c + 1);
+                    if (value.Number is { } number)
+                    {
+                        cell.Value = number;
+                    }
+                    else if (value.Text is { } text)
+                    {
+                        cell.Value = text;
+                    }
+                }
+            }
+
+            r++;
+        }
+
+        IXLRange header = sheet.Range(SheetLayout.HeaderRow, 1, SheetLayout.HeaderRow, lastColumn);
+        header.Style.Font.Bold = true;
+        header.Style.Fill.BackgroundColor = HeaderFill;
+        sheet.Row(SheetLayout.IdRow).Hide();
+        sheet.SheetView.Freeze(SheetLayout.IdRow, keyCount);
+
+        if (data.Rows.Count > 0)
+        {
+            sheet.Range(SheetLayout.FirstDataRow, 1, lastRow, keyCount).Style.Fill.BackgroundColor = LockedFill;
+            for (int c = 0; c < data.Columns.Count; c++)
+            {
+                ExportColumn column = data.Columns[c];
+                IXLRange cells = sheet.Range(SheetLayout.FirstDataRow, keyCount + c + 1, lastRow, keyCount + c + 1);
+                if (!column.IsWritable)
+                {
+                    cells.Style.Fill.BackgroundColor = LockedFill;
+                    continue;
+                }
+
+                cells.Style.Protection.SetLocked(false);
+                if (column.UnitLabel is not null)
+                {
+                    cells.Style.NumberFormat.Format = "0.####";
+                }
+
+                if (column.IsYesNo)
+                {
+                    cells.CreateDataValidation().List("\"Yes,No\"", true);
+                }
+            }
+        }
+
+        sheet.Columns(1, lastColumn).AdjustToContents(SheetLayout.HeaderRow, SheetLayout.HeaderRow);
+        sheet.Protect(); // no password: it guards against accidental edits of keys, not against the user
+    }
+
+    /// <summary>The sheet names and, per sheet, the hidden id row and the data row count (for checks).</summary>
+    public IReadOnlyList<(string Sheet, IReadOnlyList<string> Ids, int Rows)> Describe(string path)
+    {
+        using var workbook = new XLWorkbook(path);
+        return workbook.Worksheets.Select(ws =>
+        {
+            int columns = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
+            int lastRow = ws.LastRowUsed()?.RowNumber() ?? 0;
+            IReadOnlyList<string> ids = Enumerable.Range(1, columns).Select(c => ws.Cell(SheetLayout.IdRow, c).GetString()).ToList();
+            return (ws.Name, ids, Math.Max(0, lastRow - SheetLayout.FirstDataRow + 1));
+        }).ToList();
+    }
     /// <summary>Writes one sheet: a header row, then the rows as text.</summary>
     public void WriteTable(string path, string sheetName, IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<string?>> rows)
     {

@@ -23,6 +23,9 @@ public sealed class RevitGateway : IRevitGateway
     public Task<IReadOnlyList<ParameterInfo>> GetParametersAsync(string builtInCategory) =>
         _requests.Enqueue(app => _reader.ReadParameters(ActiveDocument(app), Enum.Parse<BuiltInCategory>(builtInCategory)));
 
+    public Task<CategorySheet> ReadSheetAsync(CategoryInfo category, IReadOnlyList<ParameterInfo> parameters) =>
+        _requests.Enqueue(app => _reader.ReadSheet(ActiveDocument(app), category, parameters));
+
     private static Document ActiveDocument(UIApplication app) =>
         app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");
 }
