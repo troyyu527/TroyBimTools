@@ -15,6 +15,12 @@
     <ProjectReference Include="..\Common\TroyBimTools.Common.csproj" />
   </ItemGroup>
 
+  <!-- Same versions as the Health Checker: Revit loads one copy of each for every add-in. -->
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ParameterSyncPro.Tests" />
     <InternalsVisibleTo Include="ParameterSyncPro.RevitChecks" />

@@ -1,5 +1,9 @@
+using System.Windows.Interop;
 using Autodesk.Revit.UI;
 using ParameterSyncPro.Commands;
+using ParameterSyncPro.Services;
+using ParameterSyncPro.ViewModels;
+using ParameterSyncPro.Views;
 using TroyBimTools.Common;
 
 namespace ParameterSyncPro;
@@ -10,10 +14,15 @@ public class App : IExternalApplication
     public const string PanelName = "Parameter Sync";
     public const string ProjectName = "ParameterSyncPro";
 
-    /// <summary>The running instance, for the in-Revit checks (they need the live services).</summary>
+    /// <summary>The running instance, for the commands and the in-Revit checks.</summary>
     internal static App? Instance { get; private set; }
 
     internal FileLog Log { get; private set; } = null!;
+    internal RevitRequestHandler Requests { get; private set; } = null!;
+    internal IRevitGateway Gateway { get; private set; } = null!;
+
+    /// <summary>The open Sync window, if any (one at a time).</summary>
+    internal SyncWindow? Window { get; private set; }
 
     public Result OnStartup(UIControlledApplication application)
     {
@@ -33,15 +42,43 @@ public class App : IExternalApplication
         }
     }
 
-    public Result OnShutdown(UIControlledApplication application) => Result.Succeeded;
+    public Result OnShutdown(UIControlledApplication application)
+    {
+        Window?.Close();
+        return Result.Succeeded;
+    }
+
+    /// <summary>Shows the modeless Sync window on top of Revit, creating it the first time.</summary>
+    internal SyncWindow ShowSyncWindow(IntPtr revitWindow)
+    {
+        if (Window is null)
+        {
+            Window = new SyncWindow { DataContext = new SyncViewModel(Gateway) };
+            new WindowInteropHelper(Window).Owner = revitWindow;
+            Window.Closed += (_, _) => Window = null;
+        }
+
+        Window.Show();
+        Window.Activate();
+        return Window;
+    }
 
     /// <summary>Creates the services and the ribbon. Kept separate so load errors are caught and logged.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private void Compose(UIControlledApplication application)
     {
+        Requests = RevitRequestHandler.Create();
+        Gateway = new RevitGateway(Requests);
+
         RibbonTabs.GetOrCreate(application, BrandInfo.RibbonTabName);
         RibbonPanel panel = application.CreateRibbonPanel(BrandInfo.RibbonTabName, PanelName);
         string assembly = typeof(App).Assembly.Location;
+
+        // No availability class: Revit keeps the button disabled until a model is open.
+        panel.AddItem(new PushButtonData("ParameterSyncPro.Open", "Parameter\nSync", assembly, typeof(OpenSyncCommand).FullName)
+        {
+            ToolTip = "Export parameters to Excel and import them back with a preview (open a model first)",
+        });
 
         panel.AddItem(new PushButtonData("ParameterSyncPro.About", "About", assembly, typeof(AboutCommand).FullName)
         {
