@@ -254,6 +254,7 @@ public partial class SheetViewModel : ObservableObject
 
     private void ShowRows()
     {
+        SelectedRow = null;
         Rows.Clear();
         foreach (SheetRowViewModel row in _allRows.Where(r => StatusFilter == AllStatuses || r.Status == StatusFilter))
         {
@@ -374,6 +375,86 @@ public partial class SheetViewModel : ObservableObject
         {
             IsBusy = IsRunning = false;
         }
+    }
+
+    /// <summary>The row whose sheet the preview shows.</summary>
+    [ObservableProperty]
+    private SheetRowViewModel? _selectedRow;
+
+    /// <summary>Revit's live view of the selected row's sheet when it exists (F11); disposed when the row changes.</summary>
+    [ObservableProperty]
+    private System.Windows.FrameworkElement? _previewHost;
+
+    /// <summary>The layout sketch of the selected row when its sheet doesn't exist yet (F11).</summary>
+    [ObservableProperty]
+    private SheetSketch? _sketch;
+
+    [ObservableProperty]
+    private string _previewCaption = "Select a row to see its sheet.";
+
+    /// <summary>How many live previews were created and disposed (the in-Revit check looks for leaks).</summary>
+    internal (int Created, int Disposed) PreviewCounts { get; private set; }
+
+    private int _previewRequest;
+
+    partial void OnSelectedRowChanged(SheetRowViewModel? value) => _ = ShowPreviewAsync(value);
+
+    /// <summary>
+    /// Shows the row's sheet: Revit's live view if the sheet exists (an update row, or a row made by a run),
+    /// otherwise the sketch of where its views will go. A slower earlier request never replaces a newer one.
+    /// </summary>
+    private async Task ShowPreviewAsync(SheetRowViewModel? row)
+    {
+        int request = ++_previewRequest;
+        ClosePreview();
+        Sketch = null;
+        if (row is null)
+        {
+            PreviewCaption = "Select a row to see its sheet.";
+            return;
+        }
+
+        long? sheetId = row.Row.ExistingSheet?.Id;
+        if (sheetId is null)
+        {
+            Sketch = SheetSketch.For(row.Row);
+            PreviewCaption = $"{row.Number} {row.Name}: layout sketch (the sheet isn't made yet)";
+            return;
+        }
+
+        try
+        {
+            System.Windows.FrameworkElement preview = await _revit.CreateSheetPreviewAsync(sheetId.Value);
+            PreviewCounts = (PreviewCounts.Created + 1, PreviewCounts.Disposed);
+            if (request != _previewRequest)
+            {
+                Dispose(preview); // the user moved on while it was made
+                return;
+            }
+
+            PreviewHost = preview;
+            PreviewCaption = $"{row.Number} {row.Name}: live view of the sheet in the model (scroll to zoom, drag to pan)";
+        }
+        catch (Exception ex)
+        {
+            PreviewCaption = "Preview failed: " + ex.Message;
+        }
+    }
+
+    /// <summary>Disposes the live preview (also called when the window closes).</summary>
+    public void ClosePreview()
+    {
+        if (PreviewHost is { } old)
+        {
+            PreviewHost = null;
+            Dispose(old);
+        }
+    }
+
+    private void Dispose(System.Windows.FrameworkElement preview)
+    {
+        (preview as IDisposable)?.Dispose();
+        PreviewCounts = (PreviewCounts.Created, PreviewCounts.Disposed + 1);
     }
 
     /// <summary>"A", "B", … "AA" for a 0-based column index, as Excel names columns.</summary>

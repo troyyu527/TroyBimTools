@@ -15,5 +15,11 @@ public interface IRevitGateway
     /// Creates or updates the jobs (and writes the Project Information values, if given) as one undo step;
     /// the only call that changes the model.
     /// </summary>
+    /// <summary>
+    /// Revit's live view of an existing sheet (F11, <c>PreviewControl</c>) for the window to host; the caller
+    /// disposes it when the row changes. Created on Revit's thread, inside an API call.
+    /// </summary>
+    Task<System.Windows.FrameworkElement> CreateSheetPreviewAsync(long sheetId);
+
     Task<BatchResult> RunBatchAsync(IReadOnlyList<SheetJob> jobs, IReadOnlyDictionary<string, string>? projectInformation, string undoName);
 }
