@@ -9,9 +9,16 @@ public sealed record CategorySheet(CategoryInfo Category, IReadOnlyList<ExportCo
 /// </summary>
 public sealed record ExportColumn(ParameterInfo Parameter, string? UnitLabel, bool IsYesNo)
 {
-    /// <summary>What the user sees: "Width [Millimeters]", "Fire Rating (type)".</summary>
+    /// <summary>The user's own column name from the mapping (F10); null or blank uses the parameter's name.</summary>
+    public string? CustomName { get; init; }
+
+    /// <summary>
+    /// What the user sees: "Width [Millimeters]", "Fire Rating (type)", or the custom name; the unit is always
+    /// added in brackets, because the import checks it against the project's unit.
+    /// </summary>
     public string Header =>
-        Parameter.Name + (Parameter.IsType ? " (type)" : "") + (UnitLabel is null ? "" : $" [{UnitLabel}]");
+        (string.IsNullOrWhiteSpace(CustomName) ? Parameter.Name + (Parameter.IsType ? " (type)" : "") : CustomName.Trim())
+        + (UnitLabel is null ? "" : $" [{UnitLabel}]");
 
     /// <summary>The hidden ID row's text: "I|BIP:ALL_MODEL_MARK" or "T|BIP:DOOR_FIRE_RATING".</summary>
     public string Id => SheetLayout.ColumnId(Parameter.Key, Parameter.IsType);

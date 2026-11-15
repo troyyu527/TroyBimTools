@@ -3,17 +3,25 @@ using ParameterSyncPro.Models;
 
 namespace ParameterSyncPro.ViewModels;
 
-/// <summary>A row of the parameter picker: name, kind and unit, read-only state, and whether it is ticked.</summary>
+/// <summary>
+/// A row of the parameter picker and, once ticked, of the mapping list: name, kind and unit, read-only
+/// state, whether it is ticked, and the Excel column name it is exported under (F10).
+/// </summary>
 public partial class ParameterChoiceViewModel : ObservableObject
 {
-    public ParameterChoiceViewModel(ParameterInfo info)
+    public ParameterChoiceViewModel(ParameterInfo info, string categoryName = "")
     {
         Info = info;
+        CategoryName = categoryName;
     }
 
     public ParameterInfo Info { get; }
 
+    public string CategoryName { get; }
+
     public string Name => Info.Name;
+
+    public string Kind => Info.IsType ? "Type" : "Instance";
 
     public string Description => ParameterCatalog.Describe(Info);
 
@@ -28,6 +36,13 @@ public partial class ParameterChoiceViewModel : ObservableObject
         _ => "Project or family parameter (matched by name)",
     };
 
+    /// <summary>The column name used when it is left blank: the parameter's name, "(type)" for type parameters.</summary>
+    public string DefaultColumn => Info.Name + (Info.IsType ? " (type)" : "");
+
     [ObservableProperty]
     private bool _isChecked;
+
+    /// <summary>The user's own Excel column name; blank uses <see cref="DefaultColumn"/>. The unit is added on export.</summary>
+    [ObservableProperty]
+    private string _excelColumn = "";
 }

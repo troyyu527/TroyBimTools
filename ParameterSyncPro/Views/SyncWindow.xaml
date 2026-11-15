@@ -1,14 +1,18 @@
-<!-- The modeless Parameter Sync window: 1 choose and export; 2 import and preview (the sync is applied in Step 5). -->
+<!-- The modeless Parameter Sync window, laid out after the concept mockups: workbook and profiles at the top;
+     1 choose, map and export; 2 import, preview and execute sync; progress, status and log at the bottom. -->
 <Window x:Class="ParameterSyncPro.Views.SyncWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Parameter Sync Pro" Width="900" Height="620" MinWidth="640" MinHeight="440"
+        Title="Parameter Sync Pro" Width="1080" Height="680" MinWidth="760" MinHeight="480"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="White">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/TroyBimTools.Common;component/Themes/Controls.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <SolidColorBrush x:Key="UpdateBrush" Color="#C77700" />
+            <SolidColorBrush x:Key="ProblemBrush" Color="#B3261E" />
 
             <!-- A parameter row: tick, name, kind/unit; read-only rows are greyed. -->
             <DataTemplate x:Key="ParameterRow">
@@ -32,6 +36,11 @@
             <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
                 <Setter Property="Background" Value="{StaticResource MutedTextBrush}" />
             </Style>
+
+            <Style x:Key="PanelTitle" TargetType="TextBlock">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Margin" Value="0,0,0,4" />
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -41,12 +50,21 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Style="{StaticResource TitleText}" Text="Parameter Sync Pro" Margin="0,0,0,8" />
+        <!-- Title, the workbook in use, and mapping profiles. -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource TitleText}" Text="Parameter Sync Pro" VerticalAlignment="Center" Margin="0,0,16,0" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Load profile…" Command="{Binding LoadProfileCommand}" Margin="6,0,0,0" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Save profile…" Command="{Binding SaveProfileCommand}" Margin="6,0,0,0" />
+            <TextBlock DockPanel.Dock="Left" Text="Workbook" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox Text="{Binding WorkbookPath, Mode=OneWay}" IsReadOnly="True" VerticalAlignment="Center"
+                     Foreground="{StaticResource MutedTextBrush}" ToolTip="The workbook last exported or imported" />
+        </DockPanel>
 
-        <TabControl Grid.Row="1">
-            <!-- 1. Choose categories and parameters, export. -->
+        <TabControl Grid.Row="1" x:Name="Tabs">
+            <!-- 1. Choose categories and parameters, name their Excel columns, export. -->
             <TabItem Header="1 · Choose and export">
                 <Grid Margin="8">
                     <Grid.RowDefinitions>
@@ -55,20 +73,22 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="250" />
-                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <DockPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,8" LastChildFill="False">
+                    <DockPanel Grid.Row="0" Grid.ColumnSpan="5" Margin="0,0,0,8" LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource MutedText}" VerticalAlignment="Center"
-                                   Text="Tick categories and parameters; type parameters get one value per type." />
+                                   Text="Tick categories and parameters; rename Excel columns if you like (the unit is added)." />
                         <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="Load categories"
                                 Command="{Binding LoadCategoriesCommand}" Margin="0" />
                     </DockPanel>
 
                     <DockPanel Grid.Row="1" Grid.Column="0">
-                        <TextBlock DockPanel.Dock="Top" Text="Categories" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock DockPanel.Dock="Top" Text="Categories" Style="{StaticResource PanelTitle}" />
                         <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
                                  BorderBrush="{StaticResource BorderBrush}">
                             <ListBox.ItemTemplate>
@@ -85,29 +105,65 @@
                     </DockPanel>
 
                     <DockPanel Grid.Row="1" Grid.Column="2">
+                        <TextBlock DockPanel.Dock="Top" Text="Parameters of the selected category" Style="{StaticResource PanelTitle}" />
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                             <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                         </DockPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" BorderThickness="1" BorderBrush="{StaticResource BorderBrush}">
                             <StackPanel Margin="6">
-                                <TextBlock Text="Instance parameters" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBlock Text="Instance parameters" Style="{StaticResource PanelTitle}" />
                                 <ItemsControl ItemsSource="{Binding InstanceParameters}" ItemTemplate="{StaticResource ParameterRow}" />
-                                <TextBlock Text="Type parameters (one value per type)" FontWeight="SemiBold" Margin="0,10,0,4" />
+                                <TextBlock Text="Type parameters (one value per type)" Style="{StaticResource PanelTitle}" Margin="0,10,0,4" />
                                 <ItemsControl ItemsSource="{Binding TypeParameters}" ItemTemplate="{StaticResource ParameterRow}" />
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
 
-                    <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,10,0,0">
+                    <!-- The mapping (mockup 1, "Data Mapping Preview"): what goes to which Excel column. -->
+                    <DockPanel Grid.Row="1" Grid.Column="4">
+                        <TextBlock DockPanel.Dock="Top" Text="Data mapping" Style="{StaticResource PanelTitle}" />
+                        <DataGrid ItemsSource="{Binding Mapping}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0"
+                                  BorderBrush="{StaticResource BorderBrush}" HorizontalGridLinesBrush="{StaticResource BorderBrush}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Category" Binding="{Binding CategoryName}" IsReadOnly="True" Width="Auto" />
+                                <DataGridTextColumn Header="Revit parameter" Binding="{Binding Name}" IsReadOnly="True" Width="*" />
+                                <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" IsReadOnly="True" Width="Auto" />
+                                <DataGridTemplateColumn Header="Excel column" Width="1.2*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <TextBox Text="{Binding ExcelColumn, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0" Background="Transparent" />
+                                                <TextBlock Text="{Binding DefaultColumn}" Foreground="{StaticResource MutedTextBrush}" IsHitTestVisible="False" Margin="3,0,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ExcelColumn}" Value="">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+
+                    <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,10,0,0">
                         <Button Style="{StaticResource ActionButton}" Content="Export to Excel…" Command="{Binding ExportCommand}" />
                         <Button Style="{StaticResource SecondaryButton}" Content="Cancel" Command="{Binding ExportCancelCommand}" />
                     </StackPanel>
                 </Grid>
             </TabItem>
 
-            <!-- 2. Import a filled-in workbook and preview every difference; nothing changes yet. -->
-            <TabItem Header="2 · Import and preview">
+            <!-- 2. Import a filled-in workbook and preview every difference (mockup 2); nothing changes until Execute sync. -->
+            <TabItem Header="2 · Import, preview and sync">
                 <DockPanel Margin="8">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
                         <Button DockPanel.Dock="Left" Style="{StaticResource ActionButton}" Content="Import workbook…"
@@ -121,7 +177,7 @@
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="{Binding PreviewCounts}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
                         <Button DockPanel.Dock="Right" Style="{StaticResource ActionButton}" Content="Execute sync…"
-                                Command="{Binding ApplyCommand}" Margin="0"
+                                Command="{Binding ApplyCommand}" Margin="0" Padding="20,7"
                                 ToolTip="Applies the ticked updates as one action; one Undo in Revit reverts them" />
                     </DockPanel>
                     <DataGrid ItemsSource="{Binding PreviewRows}" AutoGenerateColumns="False" CanUserAddRows="False"
@@ -136,13 +192,37 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="95" />
+                            <DataGridTemplateColumn Header="Status" Width="110" SortMemberPath="Status">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource ProblemBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="OK">
+                                                            <Setter Property="Foreground" Value="{StaticResource OkBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Update">
+                                                            <Setter Property="Foreground" Value="{StaticResource UpdateBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Read-only">
+                                                            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                            <Run Text="●" /> <Run Text="{Binding Status, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Sheet" Binding="{Binding Sheet}" IsReadOnly="True" Width="90" />
                             <DataGridTextColumn Header="Element" Binding="{Binding Element}" IsReadOnly="True" Width="70" />
                             <DataGridTextColumn Header="Family : Type" Binding="{Binding FamilyAndType}" IsReadOnly="True" Width="*" />
                             <DataGridTextColumn Header="Parameter" Binding="{Binding Parameter}" IsReadOnly="True" Width="*" />
-                            <DataGridTextColumn Header="Revit value" Binding="{Binding RevitValue}" IsReadOnly="True" Width="90" />
-                            <DataGridTextColumn Header="Excel value" Binding="{Binding ExcelValue}" IsReadOnly="True" Width="90" />
+                            <DataGridTextColumn Header="Revit value (current)" Binding="{Binding RevitValue}" IsReadOnly="True" Width="110" />
+                            <DataGridTextColumn Header="Excel value (new)" Binding="{Binding ExcelValue}" IsReadOnly="True" Width="110" />
                             <DataGridTextColumn Header="Note" Binding="{Binding Message}" IsReadOnly="True" Width="1.5*" />
                         </DataGrid.Columns>
                     </DataGrid>
@@ -150,10 +230,16 @@
             </TabItem>
         </TabControl>
 
-        <TextBlock Grid.Row="2" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,6,0,6" />
+        <ProgressBar Grid.Row="2" Height="6" Margin="0,8,0,0" Minimum="0" Maximum="100" Value="{Binding Progress}"
+                     IsIndeterminate="{Binding IsProgressIndeterminate}" Foreground="{StaticResource OkBrush}" />
 
-        <!-- Log (F9): newest first; also written to the session log file. -->
-        <ListBox Grid.Row="3" ItemsSource="{Binding LogLines}" Height="64"
-                 BorderBrush="{StaticResource BorderBrush}" FontFamily="Consolas" FontSize="11" />
+        <TextBlock Grid.Row="3" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,4,0,6" />
+
+        <!-- Sync log (F9): newest first; also written to the session log file. -->
+        <DockPanel Grid.Row="4">
+            <TextBlock DockPanel.Dock="Top" Text="Log" Style="{StaticResource PanelTitle}" />
+            <ListBox ItemsSource="{Binding LogLines}" Height="70"
+                     BorderBrush="{StaticResource BorderBrush}" FontFamily="Consolas" FontSize="11" />
+        </DockPanel>
     </Grid>
 </Window>
