@@ -18,9 +18,10 @@ public sealed class RevitSheetWriter
     public BatchResult Run(Document doc, IReadOnlyList<SheetJob> jobs, IReadOnlyDictionary<string, string>? projectInformation, string undoName)
     {
         var watch = Stopwatch.StartNew();
+        RegenerateMs = ViewportMs = 0;
         var failures = new List<string>();
         var warnings = new List<string>();
-        int created = 0, updated = 0, projectValues = 0;
+        int created = 0, updated = 0, projectValues = 0, viewsPlaced = 0;
         var numbers = new HashSet<string>(new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
             .Select(s => s.SheetNumber), StringComparer.OrdinalIgnoreCase);
 
@@ -48,6 +49,7 @@ public sealed class RevitSheetWriter
                 }
 
                 SetParameters(sheet, job.Parameters, job.Label, warnings);
+                viewsPlaced += PlaceViews(doc, sheet, job, warnings);
                 sub.Commit();
                 if (job.IsUpdate)
                 {
@@ -70,13 +72,85 @@ public sealed class RevitSheetWriter
         {
             transaction.RollBack();
         }
-        else if (transaction.Commit() != TransactionStatus.Committed)
+        else
         {
-            failures.Add("Revit did not commit the batch; nothing was changed");
-            return new BatchResult(0, 0, failures, warnings, 0, watch.ElapsedMilliseconds);
+            long beforeCommit = watch.ElapsedMilliseconds;
+            if (transaction.Commit() != TransactionStatus.Committed)
+            {
+                failures.Add("Revit did not commit the batch; nothing was changed");
+                return new BatchResult(0, 0, failures, warnings, 0, watch.ElapsedMilliseconds);
+            }
+
+            CommitMs = watch.ElapsedMilliseconds - beforeCommit;
         }
 
-        return new BatchResult(created, updated, failures, warnings, projectValues, watch.ElapsedMilliseconds);
+        return new BatchResult(created, updated, failures, warnings, projectValues, watch.ElapsedMilliseconds)
+        {
+            ViewsPlaced = viewsPlaced,
+            Detail = $"regenerate {RegenerateMs} ms, viewports {ViewportMs} ms, commit {CommitMs} ms, total {watch.ElapsedMilliseconds} ms",
+        };
+    }
+
+    /// <summary>
+    /// Places the job's views (F8) in equal columns of the title block's drawing area (ViewPlacement). A view
+    /// Revit won't add — already on a sheet — is a warning and isn't moved; so is a view too big for its column.
+    /// </summary>
+    // Where placement time goes (Step 5 finding: about 2.5 s per view); reported in the batch detail.
+    [ThreadStatic] private static long RegenerateMs;
+    [ThreadStatic] private static long ViewportMs;
+    [ThreadStatic] private static long CommitMs;
+
+    private static int PlaceViews(Document doc, ViewSheet sheet, SheetJob job, List<string> warnings)
+    {
+        if (job.ViewIds.Count == 0)
+        {
+            return 0;
+        }
+
+        var regen = Stopwatch.StartNew();
+        doc.Regenerate(); // the new title block has no bounding box until the model regenerates
+        RegenerateMs += regen.ElapsedMilliseconds;
+        Box? titleBlock = new FilteredElementCollector(doc, sheet.Id).OfCategory(BuiltInCategory.OST_TitleBlocks)
+            .FirstElement()?.get_BoundingBox(sheet) is { } b ? new Box(b.Min.X, b.Min.Y, b.Max.X, b.Max.Y) : null;
+        if (titleBlock is null)
+        {
+            warnings.Add($"{job.Label}: no title block outline, views not placed");
+            return 0;
+        }
+
+        IReadOnlyList<(double X, double Y)> centers = ViewPlacement.Centers(titleBlock, job.ViewIds.Count);
+        int placed = 0;
+        for (int i = 0; i < job.ViewIds.Count; i++)
+        {
+            var viewId = new ElementId(job.ViewIds[i]);
+            var point = new XYZ(centers[i].X, centers[i].Y, 0);
+            string name = doc.GetElement(viewId)?.Name ?? job.ViewIds[i].ToString();
+            if (doc.GetElement(viewId) is ViewSchedule)
+            {
+                ScheduleSheetInstance.Create(doc, sheet.Id, viewId, point);
+                placed++;
+                continue;
+            }
+
+            if (!Viewport.CanAddViewToSheet(doc, sheet.Id, viewId))
+            {
+                warnings.Add($"{job.Label}: view \"{name}\" can't be added (already on a sheet?); not moved");
+                continue;
+            }
+
+            var create = Stopwatch.StartNew();
+            Viewport viewport = Viewport.Create(doc, sheet.Id, viewId, point);
+            ViewportMs += create.ElapsedMilliseconds;
+            placed++;
+            Outline outline = viewport.GetBoxOutline();
+            var size = new Box(outline.MinimumPoint.X, outline.MinimumPoint.Y, outline.MaximumPoint.X, outline.MaximumPoint.Y);
+            if (!ViewPlacement.Fits(titleBlock, job.ViewIds.Count, size))
+            {
+                warnings.Add($"{job.Label}: view \"{name}\" is larger than its space on the sheet; check its scale");
+            }
+        }
+
+        return placed;
     }
 
     private static ViewSheet Existing(Document doc, SheetJob job) =>

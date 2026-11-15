@@ -340,6 +340,11 @@ public partial class SheetViewModel : ObservableObject
                 Status = $"Creating {chunks[i][0].Number}… ({done + 1}–{done + chunks[i].Count} of {plan.Jobs.Count})";
                 string undo = chunks.Count == 1 ? RevitSheetWriter.UndoName : $"{RevitSheetWriter.UndoName} {i + 1} of {chunks.Count}";
                 BatchResult part = await _revit.RunBatchAsync(chunks[i], i == 0 ? plan.ProjectInformation : null, undo);
+                if (part.Detail.Length > 0)
+                {
+                    Log($"  {undo}: {part.Detail}");
+                }
+
                 total = total.Plus(part);
                 done += chunks[i].Count;
                 Progress = 100.0 * done / plan.Jobs.Count;

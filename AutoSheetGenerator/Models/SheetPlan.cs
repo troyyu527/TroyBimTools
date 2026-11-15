@@ -53,13 +53,20 @@ public sealed record BatchResult(
 {
     public static BatchResult Empty { get; } = new(0, 0, Array.Empty<string>(), Array.Empty<string>(), 0, 0);
 
+    /// <summary>How many views were placed on the sheets (F8).</summary>
+    public int ViewsPlaced { get; init; }
+
+    /// <summary>Where the time went, for the log ("regenerate 900 ms, viewports 17000 ms, commit 300 ms").</summary>
+    public string Detail { get; init; } = "";
+
     public BatchResult Plus(BatchResult other) => new(Created + other.Created, Updated + other.Updated,
         Failures.Concat(other.Failures).ToList(), Warnings.Concat(other.Warnings).ToList(),
-        ProjectValuesWritten + other.ProjectValuesWritten, DurationMs + other.DurationMs);
+        ProjectValuesWritten + other.ProjectValuesWritten, DurationMs + other.DurationMs) { ViewsPlaced = ViewsPlaced + other.ViewsPlaced };
 
-    /// <summary>"105 created, 2 updated, 1 failed (see the log)".</summary>
+    /// <summary>"105 created, 2 updated, 20 views placed, 1 failed (see the log)".</summary>
     public string Summary =>
         $"{Created} created, {Updated} updated" +
+        (ViewsPlaced > 0 ? $", {ViewsPlaced} view(s) placed" : "") +
         (Failures.Count > 0 ? $", {Failures.Count} failed (see the log)" : "") +
         (Warnings.Count > 0 ? $", {Warnings.Count} warning(s)" : "") +
         (ProjectValuesWritten > 0 ? $"; Project Information: {ProjectValuesWritten} value(s)" : "");
