@@ -9,4 +9,5 @@
   <Project Path="ModelHealthChecker/ModelHealthChecker.csproj" />
   <Project Path="AutoSheetGenerator/AutoSheetGenerator.csproj" />
   <Project Path="ParameterSyncPro/ParameterSyncPro.csproj" />
+  <Project Path="SmartAutoDimensioner/SmartAutoDimensioner.csproj" />
 </Solution>
