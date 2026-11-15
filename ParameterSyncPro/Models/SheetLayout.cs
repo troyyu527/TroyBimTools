@@ -21,6 +21,25 @@ public static class SheetLayout
 
     public static int FirstParameterColumn => KeyColumns.Count + 1;
 
+    /// <summary>Prefix of the signature cell written at the end of the id row.</summary>
+    public const string SignaturePrefix = "SIG:";
+
+    /// <summary>Whether an id-row cell is one the export wrote: a key column or a parameter column.</summary>
+    public static bool IsExportedId(string? id) =>
+        id is not null && (id.StartsWith("KEY:", StringComparison.Ordinal) || ParseColumnId(id) is not null);
+
+    /// <summary>
+    /// The signature of a sheet's id row: a hash of its ids in sorted order, so moving columns keeps it valid
+    /// while editing, adding or removing an id breaks it. It catches a hand-edited id row (which could point a
+    /// column at another parameter); it is not protection against someone who recomputes it on purpose.
+    /// </summary>
+    public static string Signature(IEnumerable<string> ids)
+    {
+        string joined = string.Join("\n", ids.Where(IsExportedId).OrderBy(i => i, StringComparer.Ordinal));
+        byte[] hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(joined));
+        return SignaturePrefix + Convert.ToHexString(hash, 0, 8);
+    }
+
     /// <summary>"I|&lt;key&gt;" for an instance parameter, "T|&lt;key&gt;" for a type parameter.</summary>
     public static string ColumnId(string parameterKey, bool isType) => (isType ? "T|" : "I|") + parameterKey;
 

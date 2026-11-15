@@ -44,6 +44,10 @@ public sealed class ExcelWorkbookService : IWorkbookService
             sheet.Cell(SheetLayout.IdRow, keyCount + c + 1).Value = data.Columns[c].Id;
         }
 
+        // The id row's signature, one column after the last; the import refuses a sheet whose ids don't match it.
+        sheet.Cell(SheetLayout.IdRow, lastColumn + 1).Value =
+            SheetLayout.Signature(SheetLayout.KeyColumns.Select(k => k.Id).Concat(data.Columns.Select(c => c.Id)));
+
         int r = SheetLayout.FirstDataRow;
         foreach (SheetRow row in data.Rows)
         {
@@ -127,6 +131,16 @@ public sealed class ExcelWorkbookService : IWorkbookService
                 continue;
             }
 
+            List<string> idCells = Enumerable.Range(1, lastColumn).Select(c => ws.Cell(SheetLayout.IdRow, c).GetString()).ToList();
+            string? signature = idCells.FirstOrDefault(i => i.StartsWith(SheetLayout.SignaturePrefix, StringComparison.Ordinal));
+            if (signature != SheetLayout.Signature(idCells))
+            {
+                problems.Add(signature is null
+                    ? $"Sheet \"{ws.Name}\" has no id signature (not exported by this version); export again. Skipped."
+                    : $"Sheet \"{ws.Name}\": the hidden id row was changed after the export (a column added, removed or re-pointed in row 2); export again. Skipped.");
+                continue;
+            }
+
             var columns = new List<(int Index, ImportedColumn Column)>();
             for (int c = 1; c <= lastColumn; c++)
             {
@@ -172,7 +186,8 @@ public sealed class ExcelWorkbookService : IWorkbookService
         {
             int columns = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
             int lastRow = ws.LastRowUsed()?.RowNumber() ?? 0;
-            IReadOnlyList<string> ids = Enumerable.Range(1, columns).Select(c => ws.Cell(SheetLayout.IdRow, c).GetString()).ToList();
+            IReadOnlyList<string> ids = Enumerable.Range(1, columns).Select(c => ws.Cell(SheetLayout.IdRow, c).GetString())
+                .Where(SheetLayout.IsExportedId).ToList();
             return (ws.Name, ids, Math.Max(0, lastRow - SheetLayout.FirstDataRow + 1));
         }).ToList();
     }

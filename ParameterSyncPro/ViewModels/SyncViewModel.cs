@@ -312,7 +312,8 @@ public partial class SyncViewModel : ObservableObject
         var counts = _allPreview.GroupBy(r => r.Diff.Status).ToDictionary(g => g.Key, g => g.Count());
         PreviewCounts = $"{counts.GetValueOrDefault(DiffStatus.Update)} update · {counts.GetValueOrDefault(DiffStatus.Ok)} OK · " +
                         $"{counts.GetValueOrDefault(DiffStatus.InvalidValue)} invalid · {counts.GetValueOrDefault(DiffStatus.ReadOnly)} read-only · " +
-                        $"{counts.GetValueOrDefault(DiffStatus.NotFound)} not found · {counts.GetValueOrDefault(DiffStatus.TypeConflict)} type conflict";
+                        $"{counts.GetValueOrDefault(DiffStatus.NotFound)} not found · {counts.GetValueOrDefault(DiffStatus.TypeConflict)} type conflict" +
+                        (counts.ContainsKey(DiffStatus.DuplicateRow) ? $" · {counts[DiffStatus.DuplicateRow]} duplicate row" : "");
     }
 
     /// <summary>The preview rows that will be applied: ticked updates.</summary>

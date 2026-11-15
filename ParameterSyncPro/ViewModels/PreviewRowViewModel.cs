@@ -36,6 +36,7 @@ public partial class PreviewRowViewModel : ObservableObject
         DiffStatus.ReadOnly => "Read-only",
         DiffStatus.NotFound => "Not found",
         DiffStatus.TypeConflict => "Type conflict",
+        DiffStatus.DuplicateRow => "Duplicate row",
         _ => Diff.Status.ToString(),
     };
 

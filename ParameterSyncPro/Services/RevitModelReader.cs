@@ -138,6 +138,10 @@ public sealed class RevitModelReader
             : unit;
     }
 
+    /// <summary>A parameter's value now, in the same form the export and the preview use (display units, Yes/No).</summary>
+    internal static CellValue CurrentValue(Units units, Parameter parameter, ParameterInfo info) =>
+        CellOf(parameter, NumericUnit(units, info), IsYesNo(info));
+
     private static bool IsYesNo(ParameterInfo p) =>
         p.StorageType == "Integer" && p.SpecTypeId == SpecTypeId.Boolean.YesNo.TypeId;
 

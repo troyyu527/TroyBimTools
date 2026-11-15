@@ -17,7 +17,8 @@ public sealed record SyncPlan(IReadOnlyList<SyncTarget> Targets)
             {
                 DiffRow first = g.First();
                 bool isType = first.Parameter!.IsType;
-                var values = g.GroupBy(r => r.Parameter!.Key).Select(v => new SyncValue(v.First().Parameter!, v.First().NewValue!)).ToList();
+                var values = g.GroupBy(r => r.Parameter!.Key)
+                    .Select(v => new SyncValue(v.First().Parameter!, v.First().NewValue!, v.First().Current)).ToList();
                 string label = isType ? $"Type {first.FamilyName}: {first.TypeName} ({first.Instances} instance(s))" : $"Element {first.ElementId}";
                 return new SyncTarget(label, isType ? null : first.UniqueId, isType ? first.TypeId : null, values);
             })
@@ -29,8 +30,12 @@ public sealed record SyncPlan(IReadOnlyList<SyncTarget> Targets)
 /// <summary>An element (by UniqueId) or a type (by id) and the values to set on it.</summary>
 public sealed record SyncTarget(string Label, string? UniqueId, long? TypeId, IReadOnlyList<SyncValue> Values);
 
-/// <summary>One parameter's new value (a number in the display unit the export used, or text, or "Yes"/"No").</summary>
-public sealed record SyncValue(ParameterInfo Parameter, CellValue Value);
+/// <summary>
+/// One parameter's new value (a number in the display unit the export used, or text, or "Yes"/"No"), and the
+/// value the preview showed as current. If the model no longer has <paramref name="Expected"/> when the sync
+/// runs (someone edited it after the import), the change is not written. Null skips that check.
+/// </summary>
+public sealed record SyncValue(ParameterInfo Parameter, CellValue Value, CellValue? Expected = null);
 
 /// <summary>What happened (F6): values written, targets that failed and why, Revit warnings dismissed.</summary>
 public sealed record SyncResult(int UpdatedValues, int UpdatedTargets, IReadOnlyList<SyncFailure> Failures, int WarningsDismissed, long DurationMs)

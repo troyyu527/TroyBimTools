@@ -20,6 +20,9 @@ public enum DiffStatus
 
     /// <summary>Rows of one type ask for different values of a type parameter (F5); nothing is applied.</summary>
     TypeConflict,
+
+    /// <summary>The same UniqueId is on more than one row (a copied row); none of them is applied.</summary>
+    DuplicateRow,
 }
 
 /// <summary>

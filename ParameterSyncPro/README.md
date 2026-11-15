@@ -46,6 +46,11 @@ it; choose **Always Load**.
 - **Type parameters** are marked `(type)`: every row of a type shows the type's value.
 - A hidden second row holds each column's parameter ID, so you may rename headers, move columns, delete
   rows you don't need and add columns of your own (those are ignored on import).
+- That row ends with a **signature** of its IDs. If the row is edited, or a parameter column is removed,
+  the import refuses the sheet ("the hidden id row was changed after the export") instead of putting values
+  into the wrong parameter. Export again to get a fresh sheet.
+- Only workbooks exported by Parameter Sync Pro can be imported: one row per element, one column per
+  parameter. A hand-made or transposed sheet has no ID row and is skipped with a message.
 - The sheet is protected **without a password**, to prevent accidental edits of the key columns.
 
 ### 2 · Import, preview and sync
@@ -61,6 +66,7 @@ row of the preview has a status:
 | **Read-only** | The value was changed, but the parameter can't be written | No |
 | **Not found** | No element with this UniqueId (deleted since the export), or the element lacks the parameter | No |
 | **Type conflict** | Rows of the same type ask for different values of a type parameter | No: edit the rows to agree |
+| **Duplicate row** | The same element (UniqueId) is on more than one row, e.g. a copied row | No: keep one row |
 
 - A **type parameter** shows once per type, with how many instances it affects; all its rows must agree.
 - Numbers typed as text use your Windows number format (in German settings "2,5" is 2.5).
@@ -71,6 +77,9 @@ row of the preview has a status:
 
 - **One Undo** in Revit (**Parameter Sync**) reverts the whole sync.
 - If one element's value is refused, only that element is rolled back; the log lists it with the reason.
+- If a value was **changed in Revit after the import** (it no longer matches the preview's "Revit value"),
+  it is not overwritten: the element is skipped and listed as "changed in Revit since the preview".
+  Import again to see the new state.
 - Elements borrowed by someone else in a workshared model are skipped and listed.
 - Revit warnings caused by the change (e.g. a duplicate Mark) are counted in the log instead of opening a
   dialog.
@@ -81,9 +90,11 @@ references (they are exported for reference only).
 
 ### Profiles
 
-**Save profile…** stores the ticked categories, parameters and column names as a `.json` file
-(default folder `%APPDATA%\TroyBimTools\ParameterSyncPro\profiles`). **Load profile…** ticks them again
-in any model; parameters that model doesn't have are listed in the log.
+A profile is **not** a workbook and holds no values: it only remembers your export choices.
+**Save profile…** stores the ticked categories, parameters and column names as a `.json` file (default
+folder `%APPDATA%\TroyBimTools\ParameterSyncPro\profiles`; you can save it anywhere, e.g. a shared
+drive). **Load profile…** ticks them again in any model; parameters that model doesn't have are listed
+in the log.
 
 ### Log
 

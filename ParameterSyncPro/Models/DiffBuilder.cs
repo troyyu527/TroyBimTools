@@ -13,8 +13,21 @@ public static class DiffBuilder
         var result = new List<DiffRow>();
         var typeCells = new List<(ImportedColumn Column, ModelColumn Model, ImportedRow Row, SheetRow Element, ParseResult Parsed)>();
 
+        // A UniqueId on several rows (a copied row) is ambiguous: which value is meant? None of its rows is used.
+        var duplicates = sheet.Rows.GroupBy(r => r.UniqueId, StringComparer.Ordinal).Where(g => g.Count() > 1)
+            .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(r => r.RowNumber)), StringComparer.Ordinal);
+
         foreach (ImportedRow row in sheet.Rows)
         {
+            if (duplicates.TryGetValue(row.UniqueId, out string? rowNumbers))
+            {
+                model.Rows.TryGetValue(row.UniqueId, out SheetRow? same);
+                result.Add(new DiffRow(sheet.Name, row.RowNumber, row.UniqueId, same?.ElementId, same?.TypeId, same?.FamilyName,
+                    same?.TypeName, null, "(element)", CellValue.Empty, null, DiffStatus.DuplicateRow,
+                    $"This element is on rows {rowNumbers}; keep one row and import again"));
+                continue;
+            }
+
             if (!model.Rows.TryGetValue(row.UniqueId, out SheetRow? element))
             {
                 result.Add(new DiffRow(sheet.Name, row.RowNumber, row.UniqueId, null, null, null, null, null, "(element)",

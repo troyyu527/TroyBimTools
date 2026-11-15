@@ -166,6 +166,18 @@ public sealed class RevitParameterWriter
                 return $"{change.Parameter.Name}: read-only";
             }
 
+            // The value must still be what the preview showed; otherwise someone changed it after the import,
+            // and writing would silently overwrite their edit.
+            if (change.Expected is { } expected)
+            {
+                CellValue now = RevitModelReader.CurrentValue(units, parameter, change.Parameter);
+                if (!ValueParser.Same(now, expected))
+                {
+                    return $"{change.Parameter.Name}: changed in Revit since the preview (was \"{ValueParser.Show(expected)}\", " +
+                           $"now \"{ValueParser.Show(now)}\"); import again";
+                }
+            }
+
             bool set;
             try
             {
