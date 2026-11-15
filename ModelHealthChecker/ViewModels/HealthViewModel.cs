@@ -47,17 +47,15 @@ public partial class HealthViewModel : ObservableObject
     private string _liveText = "";
 
     /// <summary>
-    /// Live mode works on a whole-model scan (changed elements are re-checked and merged) and on an
-    /// active-view scan (the scanned view is scanned again). Not on a selection scan: the selection changes
-    /// with every click, so it is a one-off check.
+    /// Live mode needs a scan to update. On a whole-model scan the changed elements are re-checked and
+    /// merged; on an active-view or selection scan that scope (the scanned view, or the elements selected
+    /// then) is scanned again.
     /// </summary>
-    internal static bool LiveWorksOn(ScanResult? scan) => scan is not null && (IsModelScope(scan) || IsViewScope(scan));
+    internal static bool LiveWorksOn(ScanResult? scan) => scan is not null;
 
     private static bool IsModelScope(ScanResult scan) => scan.Scope == "model";
 
-    private static bool IsViewScope(ScanResult scan) => scan.Scope.StartsWith("view:", StringComparison.Ordinal);
-
-    /// <summary>Turning live mode on needs a whole-model or active-view scan; off unregisters the updater.</summary>
+    /// <summary>Turning live mode on needs a scan; off unregisters the updater.</summary>
     partial void OnIsLiveModeChanged(bool value)
     {
         if (_settingLiveMode)
@@ -70,7 +68,7 @@ public partial class HealthViewModel : ObservableObject
             _settingLiveMode = true;
             IsLiveMode = false;
             _settingLiveMode = false;
-            LiveText = "Live mode needs a whole-model or active-view scan first.";
+            LiveText = "Live mode needs a scan first.";
             return;
         }
 
@@ -130,11 +128,11 @@ public partial class HealthViewModel : ObservableObject
 
         try
         {
-            if (IsViewScope(LastScan))
+            if (!IsModelScope(LastScan))
             {
-                ScanResult view = await _revit.RescanLastViewAsync();
-                ShowScan(view);
-                LiveText = $"Live: re-checked {view.Scope} at {DateTime.Now:HH:mm:ss} ({view.DurationMs} ms).";
+                ScanResult rescan = await _revit.RescanLastScopeAsync();
+                ShowScan(rescan);
+                LiveText = $"Live: re-checked {rescan.Scope} at {DateTime.Now:HH:mm:ss} ({rescan.DurationMs} ms).";
                 return;
             }
 
@@ -237,11 +235,6 @@ public partial class HealthViewModel : ObservableObject
         ScanResult result = await _revit.ScanAsync(Scope);
         ShowScan(result);
         UpdateHistory(result);
-        if (IsLiveMode && !LiveWorksOn(result))
-        {
-            IsLiveMode = false;
-            LiveText = "Live is off: it works on whole-model and active-view scans.";
-        }
 
         string seconds = (result.DurationMs / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
         Summary = $"Scan complete ({result.Scope}): {result.Issues.Count} issues in {result.ElementCount} elements, {seconds} s";

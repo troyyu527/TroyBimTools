@@ -42,10 +42,12 @@ public interface IRevitUiActions
     Task<LiveDelta> RecheckAsync(LiveChangeSet changes);
 
     /// <summary>
-    /// Live mode on an active-view scan: scans the view the last scan covered again (that view, even if
-    /// another view is active now). Throws InvalidOperationException if that view no longer exists.
+    /// Live mode on an active-view or selection scan: scans the last scan's scope again. A view scan
+    /// re-scans that view (even if another view is active now; InvalidOperationException if it no longer
+    /// exists); a selection scan re-scans the elements selected then (not the current selection), minus
+    /// any deleted since.
     /// </summary>
-    Task<ScanResult> RescanLastViewAsync();
+    Task<ScanResult> RescanLastScopeAsync();
 }
 
 /// <summary>Result of a view action; <paramref name="NeededTransaction"/> records what Revit 2025 required.</summary>

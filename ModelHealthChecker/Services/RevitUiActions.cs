@@ -48,21 +48,31 @@ public sealed class RevitUiActions : IRevitUiActions
             return result;
         });
 
-    /// <summary>The scope of the last scan, so live mode on a view keeps checking that view.</summary>
+    /// <summary>The scope of the last scan, so live mode keeps checking that view or those elements.</summary>
     private ScanScope? _lastScope;
 
-    public Task<ScanResult> RescanLastViewAsync() =>
+    public Task<ScanResult> RescanLastScopeAsync() =>
         _requests.Enqueue(app =>
         {
             Document doc = ActiveDocument(app);
-            if (_lastScope is not { Kind: ScopeKind.ActiveView, ViewId: { } viewId } scope)
+            ScanScope scope;
+            switch (_lastScope)
             {
-                throw new InvalidOperationException("The last scan was not an active-view scan.");
-            }
+                case { Kind: ScopeKind.ActiveView, ViewId: { } viewId } view:
+                    if (doc.GetElement(new ElementId(viewId)) is not View)
+                    {
+                        throw new InvalidOperationException($"The scanned view \"{view.ViewName}\" no longer exists.");
+                    }
 
-            if (doc.GetElement(new ElementId(viewId)) is not View)
-            {
-                throw new InvalidOperationException($"The scanned view \"{scope.ViewName}\" no longer exists.");
+                    scope = view;
+                    break;
+                case { Kind: ScopeKind.Selection } selection:
+                    // The elements selected at scan time, minus the deleted ones (a collector refuses missing ids).
+                    _lastScope = scope = ScanScope.Selection((selection.SelectedIds ?? Array.Empty<long>())
+                        .Where(id => doc.GetElement(new ElementId(id)) is not null).ToList());
+                    break;
+                default:
+                    throw new InvalidOperationException("The last scan was not an active-view or selection scan.");
             }
 
             ScanResult result = _scanner.Scan(doc, _rules.Load(_defaultRulesPath), scope);
