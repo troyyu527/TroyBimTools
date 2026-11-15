@@ -6,6 +6,8 @@ namespace ModelHealthChecker.Engine.Models;
 /// </summary>
 /// <param name="HasLocation">False when Revit gives the element no location (e.g. an unplaced room).</param>
 /// <param name="ImportKind">For CAD import instances: "imported" or "linked"; null for everything else.</param>
+/// <param name="OpenEnds">For ducts and pipes: connectors connected to nothing; null for other elements.</param>
+/// <param name="OnCircuit">For elements with an electrical connector: whether they are on a circuit; null otherwise.</param>
 public sealed record ElementFacts(
     long Id,
     string UniqueId,
@@ -18,7 +20,9 @@ public sealed record ElementFacts(
     bool IsInPlace,
     IReadOnlyList<ParameterFact> Parameters,
     bool HasLocation = true,
-    string? ImportKind = null);
+    string? ImportKind = null,
+    int? OpenEnds = null,
+    bool? OnCircuit = null);
 
 /// <summary>Who an element is, without its parameters (for elements named by a Revit warning).</summary>
 public sealed record ElementRef(long Id, string UniqueId, string Category, string? BuiltInCategory);
@@ -60,6 +64,9 @@ public sealed record ModelFacts(
     IReadOnlyList<TypeFacts> Types,
     IReadOnlyList<WarningFact> Warnings)
 {
-    /// <summary>3: elements have HasLocation and ImportKind; warnings name their elements (ElementRef).</summary>
-    public const int CurrentSchemaVersion = 3;
+    /// <summary>
+    /// 3: elements have HasLocation and ImportKind; warnings name their elements (ElementRef).
+    /// 4: ducts and pipes have OpenEnds; electrical elements have OnCircuit.
+    /// </summary>
+    public const int CurrentSchemaVersion = 4;
 }

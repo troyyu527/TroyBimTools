@@ -5,8 +5,11 @@ public sealed record HealthCheckResult(RuleEvaluation Evaluation, int CheckedEle
 
 /// <summary>
 /// One full health check on plain facts: the rule set's rules and duplicate Marks, plus the built-in
-/// checks. Checked elements are the elements read plus any other element a Revit warning names, so a
-/// warning on a floor (a category no rule reads) still counts in the score. Pure.
+/// checks. Pure.
+/// Checked elements (the score's base) are the elements some rule or check looks at: those of the rules'
+/// categories, the duplicate-Mark categories and the built-in checks' categories, CAD imports, in-place
+/// instances, and anything a Revit warning names. Other elements a snapshot happens to contain (e.g. walls
+/// when no rule checks walls) don't count, so a snapshot and a live scan give the same score.
 /// </summary>
 public static class HealthCheck
 {
@@ -21,11 +24,29 @@ public static class HealthCheck
             .ThenBy(i => i.ElementId)
             .ToList();
 
-        var ids = new HashSet<long>(elements.Select(e => e.Id));
+        HashSet<string> checkedCategories = CheckedCategories(ruleSet);
+        var ids = new HashSet<long>(elements
+            .Where(e => e.ImportKind is not null || e.IsInPlace || (e.BuiltInCategory is { } c && checkedCategories.Contains(c)))
+            .Select(e => e.Id));
         ids.UnionWith(warnings.SelectMany(w => w.Elements).Select(e => e.Id));
         return new HealthCheckResult(new RuleEvaluation(issues, rules.Problems), ids.Count);
     }
 
     public static HealthCheckResult Run(RuleSet ruleSet, ModelFacts facts) =>
         Run(ruleSet, facts.Elements, facts.Types, facts.Warnings);
+
+    /// <summary>The categories some rule or check looks at.</summary>
+    public static HashSet<string> CheckedCategories(RuleSet ruleSet) =>
+        ruleSet.Rules.Select(r => r.Category)
+            .Concat(ruleSet.DuplicateMarkCategories)
+            .Concat(BuiltInChecks.AlwaysReadCategories)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The parameters some rule or check reads (a scan reads only these, not every parameter).</summary>
+    public static IReadOnlyList<ParameterRef> NeededParameters(RuleSet ruleSet) =>
+        ruleSet.Rules.Select(r => r.Parameter)
+            .Append(new ParameterRef("ALL_MODEL_MARK", null, "Mark"))
+            .Concat(BuiltInChecks.NeededParameters)
+            .Distinct()
+            .ToList();
 }

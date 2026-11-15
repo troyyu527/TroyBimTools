@@ -1,83 +1,27 @@
 {
   "schemaVersion": 1,
   "name": "Troy BIM Tools default rules",
-  "version": "1.0.0",
-  "duplicateMarkCategories": [ "OST_Doors", "OST_Windows" ],
+  "version": "2.0.0",
+  "duplicateMarkCategories": [ "OST_Doors", "OST_Windows", "OST_MechanicalEquipment", "OST_ElectricalEquipment" ],
   "rules": [
     {
-      "id": "WALL-FIRE-RATING",
-      "comment": "Revit keeps wall and door Fire Rating in the built-in parameter DOOR_FIRE_RATING (seen in the Snowdon Towers snapshot).",
-      "category": "OST_Walls",
-      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
-      "target": "type",
+      "id": "ROOM-NAME",
+      "comment": "Architecture. Parameter IDs in this file were read from the Snowdon Towers sample snapshots, not guessed.",
+      "category": "OST_Rooms",
+      "parameter": { "builtIn": "ROOM_NAME", "name": "Name" },
+      "target": "instance",
       "check": { "kind": "required" },
       "severity": "warning",
-      "message": "Wall type has no Fire Rating"
+      "message": "Room has no Name"
     },
     {
-      "id": "WALL-FIRE-RATING-VALUE",
-      "category": "OST_Walls",
-      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
-      "target": "type",
-      "check": { "kind": "allowedValues", "values": [ "NR", "1 HR", "2 HR", "3 HR", "4 HR" ] },
-      "severity": "warning",
-      "message": "Wall Fire Rating is not a standard value"
-    },
-    {
-      "id": "DOOR-FIRE-RATING",
-      "category": "OST_Doors",
-      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
-      "target": "type",
-      "check": { "kind": "required" },
-      "severity": "critical",
-      "message": "Door type has no Fire Rating"
-    },
-    {
-      "id": "DOOR-FIRE-RATING-VALUE",
-      "category": "OST_Doors",
-      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
-      "target": "type",
-      "check": { "kind": "allowedValues", "values": [ "NR", "20 MIN", "45 MIN", "60 MIN", "90 MIN", "180 MIN" ] },
-      "severity": "warning",
-      "message": "Door Fire Rating is not a standard value"
-    },
-    {
-      "id": "DOOR-MARK",
-      "category": "OST_Doors",
-      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "id": "ROOM-NUMBER",
+      "category": "OST_Rooms",
+      "parameter": { "builtIn": "ROOM_NUMBER", "name": "Number" },
       "target": "instance",
       "check": { "kind": "required" },
       "severity": "critical",
-      "message": "Door has no Mark (door schedules need one)"
-    },
-    {
-      "id": "DOOR-WIDTH-MIN",
-      "comment": "Door type width is the built-in parameter FURNITURE_WIDTH in the sample families.",
-      "category": "OST_Doors",
-      "parameter": { "builtIn": "FURNITURE_WIDTH", "name": "Width" },
-      "target": "type",
-      "check": { "kind": "numericRange", "min": 815, "unit": "mm" },
-      "severity": "info",
-      "message": "Door narrower than 815 mm — check accessibility"
-    },
-    {
-      "id": "WINDOW-MARK",
-      "category": "OST_Windows",
-      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
-      "target": "instance",
-      "check": { "kind": "required" },
-      "severity": "warning",
-      "message": "Window has no Mark"
-    },
-    {
-      "id": "ASSET-CODE-FORMAT",
-      "comment": "Only checked where the project has an Asset_Code parameter; elements without it are skipped.",
-      "category": "OST_Doors",
-      "parameter": { "name": "Asset_Code" },
-      "target": "instance",
-      "check": { "kind": "regex", "pattern": "^[A-Z]{2,3}-\\d{4}$" },
-      "severity": "info",
-      "message": "Asset_Code should look like DR-0001"
+      "message": "Room has no Number (room schedules and tags need one)"
     },
     {
       "id": "ROOM-DEPARTMENT",
@@ -90,12 +34,172 @@
     },
     {
       "id": "ROOM-AREA-MIN",
+      "comment": "2 m² is a chosen threshold for slivers and broken rooms, not a code value.",
       "category": "OST_Rooms",
       "parameter": { "builtIn": "ROOM_AREA", "name": "Area" },
       "target": "instance",
       "check": { "kind": "numericRange", "min": 2, "unit": "m2" },
       "severity": "warning",
       "message": "Room smaller than 2 m² (not enclosed, or a sliver)"
+    },
+    {
+      "id": "DOOR-MARK",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "critical",
+      "message": "Door has no Mark (door schedules need one)"
+    },
+    {
+      "id": "DOOR-TYPE-MARK",
+      "comment": "Revit keeps Type Mark in the built-in WINDOW_TYPE_ID for every category.",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "WINDOW_TYPE_ID", "name": "Type Mark" },
+      "target": "type",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Door type has no Type Mark"
+    },
+    {
+      "id": "DOOR-FIRE-RATING",
+      "comment": "Only that a rating is there; not whether it is right for the door's location (that is code compliance).",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "DOOR_FIRE_RATING", "name": "Fire Rating" },
+      "target": "type",
+      "check": { "kind": "required" },
+      "severity": "critical",
+      "message": "Door type has no Fire Rating"
+    },
+    {
+      "id": "DOOR-WIDTH-MIN",
+      "comment": "815 mm is roughly a 32-inch opening; this reads the family's nominal Width, not the clear opening, so it is only a hint.",
+      "category": "OST_Doors",
+      "parameter": { "builtIn": "FURNITURE_WIDTH", "name": "Width" },
+      "target": "type",
+      "check": { "kind": "numericRange", "min": 815, "unit": "mm" },
+      "severity": "info",
+      "message": "Door narrower than 815 mm — check accessibility"
+    },
+    {
+      "id": "ASSET-CODE-FORMAT",
+      "comment": "Only checked where the project has an Asset_Code parameter; elements without it are skipped.",
+      "category": "OST_Doors",
+      "parameter": { "name": "Asset_Code" },
+      "target": "instance",
+      "check": { "kind": "regex", "pattern": "^[A-Z]{2,3}-\\d{4}$" },
+      "severity": "info",
+      "message": "Asset_Code should look like DR-0001"
+    },
+    {
+      "id": "WINDOW-MARK",
+      "category": "OST_Windows",
+      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Window has no Mark"
+    },
+    {
+      "id": "WINDOW-TYPE-MARK",
+      "category": "OST_Windows",
+      "parameter": { "builtIn": "WINDOW_TYPE_ID", "name": "Type Mark" },
+      "target": "type",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Window type has no Type Mark"
+    },
+    {
+      "id": "COLUMN-MATERIAL",
+      "comment": "Structure. Some column families keep the material on the instance, others on the type.",
+      "category": "OST_StructuralColumns",
+      "parameter": { "builtIn": "STRUCTURAL_MATERIAL_PARAM", "name": "Structural Material" },
+      "target": "instanceOrType",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Structural column has no Structural Material"
+    },
+    {
+      "id": "FRAMING-MATERIAL",
+      "category": "OST_StructuralFraming",
+      "parameter": { "builtIn": "STRUCTURAL_MATERIAL_PARAM", "name": "Structural Material" },
+      "target": "instanceOrType",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Beam or brace has no Structural Material"
+    },
+    {
+      "id": "FOUNDATION-MATERIAL",
+      "category": "OST_StructuralFoundation",
+      "parameter": { "builtIn": "STRUCTURAL_MATERIAL_PARAM", "name": "Structural Material" },
+      "target": "instanceOrType",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Foundation has no Structural Material"
+    },
+    {
+      "id": "COLUMN-TYPE-MARK",
+      "category": "OST_StructuralColumns",
+      "parameter": { "builtIn": "WINDOW_TYPE_ID", "name": "Type Mark" },
+      "target": "type",
+      "check": { "kind": "required" },
+      "severity": "info",
+      "message": "Column type has no Type Mark (column schedules and tags use it)"
+    },
+    {
+      "id": "FRAMING-TYPE-MARK",
+      "category": "OST_StructuralFraming",
+      "parameter": { "builtIn": "WINDOW_TYPE_ID", "name": "Type Mark" },
+      "target": "type",
+      "check": { "kind": "required" },
+      "severity": "info",
+      "message": "Beam type has no Type Mark (framing schedules and tags use it)"
+    },
+    {
+      "id": "DUCT-SYSTEM",
+      "comment": "MEP.",
+      "category": "OST_DuctCurves",
+      "parameter": { "builtIn": "RBS_DUCT_SYSTEM_TYPE_PARAM", "name": "System Type" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Duct has no System Type"
+    },
+    {
+      "id": "PIPE-SYSTEM",
+      "category": "OST_PipeCurves",
+      "parameter": { "builtIn": "RBS_PIPING_SYSTEM_TYPE_PARAM", "name": "System Type" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Pipe has no System Type"
+    },
+    {
+      "id": "MECH-EQUIPMENT-MARK",
+      "category": "OST_MechanicalEquipment",
+      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Mechanical equipment has no Mark"
+    },
+    {
+      "id": "PLUMBING-FIXTURE-MARK",
+      "category": "OST_PlumbingFixtures",
+      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "info",
+      "message": "Plumbing fixture has no Mark"
+    },
+    {
+      "id": "ELEC-EQUIPMENT-MARK",
+      "category": "OST_ElectricalEquipment",
+      "parameter": { "builtIn": "ALL_MODEL_MARK", "name": "Mark" },
+      "target": "instance",
+      "check": { "kind": "required" },
+      "severity": "warning",
+      "message": "Electrical equipment has no Mark (panel schedules use it)"
     }
   ]
 }

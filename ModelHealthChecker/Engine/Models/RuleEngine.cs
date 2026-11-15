@@ -56,24 +56,31 @@ public static class RuleEngine
     private static Issue? Check(RuleContext context, ElementFacts element, IReadOnlyDictionary<long, TypeFacts> typesById)
     {
         Rule rule = context.Rule;
+        TypeFacts? type = element.TypeId is { } typeId && typesById.TryGetValue(typeId, out TypeFacts? found) ? found : null;
         bool onType = rule.Target == RuleTarget.Type;
-        IReadOnlyList<ParameterFact>? parameters;
-        if (onType)
+        ParameterFact? parameter;
+        switch (rule.Target)
         {
-            if (element.TypeId is not { } typeId || !typesById.TryGetValue(typeId, out TypeFacts? type))
-            {
+            case RuleTarget.Type when type is null:
                 return MakeIssue(rule, element, IssueKind.NoType, null, onType, null,
                     "The element has no type, so its type parameter can't be checked.");
-            }
+            case RuleTarget.Type:
+                parameter = Find(type!.Parameters, rule.Parameter);
+                break;
+            case RuleTarget.InstanceOrType:
+                parameter = Find(element.Parameters, rule.Parameter);
+                if (parameter is null && type is not null)
+                {
+                    parameter = Find(type.Parameters, rule.Parameter);
+                    onType = parameter is not null;
+                }
 
-            parameters = type.Parameters;
-        }
-        else
-        {
-            parameters = element.Parameters;
+                break;
+            default:
+                parameter = Find(element.Parameters, rule.Parameter);
+                break;
         }
 
-        ParameterFact? parameter = Find(parameters, rule.Parameter);
         if (parameter is null || IsEmpty(parameter))
         {
             if (rule.Check.Kind != CheckKind.Required)

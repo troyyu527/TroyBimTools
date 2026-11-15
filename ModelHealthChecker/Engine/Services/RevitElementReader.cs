@@ -6,7 +6,7 @@ namespace ModelHealthChecker.Engine.Services;
 /// <summary>Reads elements of the checked categories, and their types, from a Revit document.</summary>
 public sealed class RevitElementReader
 {
-    /// <summary>The categories the snapshot (FactDump) reads.</summary>
+    /// <summary>The categories the snapshot (FactDump) reads: architecture, structure and MEP.</summary>
     public static readonly IReadOnlyList<BuiltInCategory> DefaultCategories = new[]
     {
         BuiltInCategory.OST_Walls,
@@ -14,6 +14,16 @@ public sealed class RevitElementReader
         BuiltInCategory.OST_Windows,
         BuiltInCategory.OST_Rooms,
         BuiltInCategory.OST_StructuralColumns,
+        BuiltInCategory.OST_StructuralFraming,
+        BuiltInCategory.OST_StructuralFoundation,
+        BuiltInCategory.OST_DuctCurves,
+        BuiltInCategory.OST_PipeCurves,
+        BuiltInCategory.OST_MechanicalEquipment,
+        BuiltInCategory.OST_PlumbingFixtures,
+        BuiltInCategory.OST_ElectricalEquipment,
+        BuiltInCategory.OST_ElectricalFixtures,
+        BuiltInCategory.OST_LightingFixtures,
+        BuiltInCategory.OST_LightingDevices,
     };
 
     /// <summary>
@@ -21,9 +31,11 @@ public sealed class RevitElementReader
     /// in-place family instance in the scope (built-in checks look at those in any category), and each of
     /// their types once.
     /// </summary>
+    /// <param name="only">The parameters to read; null reads every parameter (the FactDump snapshot does).</param>
     public (IReadOnlyList<ElementFacts> Elements, IReadOnlyList<TypeFacts> Types) Read(
-        Document doc, IEnumerable<BuiltInCategory> categories, ScanScope? scope = null)
+        Document doc, IEnumerable<BuiltInCategory> categories, ScanScope? scope = null, IReadOnlyList<ParameterRef>? only = null)
     {
+        _onlyKeys = only?.SelectMany(r => r.CandidateKeys()).ToHashSet(StringComparer.Ordinal);
         scope ??= ScanScope.WholeModel;
         if (scope.Kind == ScopeKind.Selection && scope.SelectedIds is not { Count: > 0 })
         {
@@ -92,7 +104,7 @@ public sealed class RevitElementReader
         }
     }
 
-    private static ElementFacts ToFacts(Document doc, Element element, Element? type)
+    private ElementFacts ToFacts(Document doc, Element element, Element? type)
     {
         bool isInPlace = element is FamilyInstance instance && instance.Symbol?.Family?.IsInPlace == true;
         string? levelName = element.LevelId != ElementId.InvalidElementId ? doc.GetElement(element.LevelId)?.Name : null;
@@ -110,20 +122,56 @@ public sealed class RevitElementReader
             isInPlace,
             ReadParameters(element).ToList(),
             HasLocation: element.Location is not null,
-            ImportKind: importKind);
+            ImportKind: importKind,
+            OpenEnds: OpenEndsOf(element),
+            OnCircuit: OnCircuitOf(element));
     }
 
-    private static IEnumerable<ParameterFact> ReadParameters(Element element)
+    /// <summary>Ducts and pipes: how many of their connectors are connected to nothing.</summary>
+    private static int? OpenEndsOf(Element element) =>
+        element is MEPCurve curve && curve.ConnectorManager is { } connectors
+            ? connectors.UnusedConnectors.Size
+            : null;
+
+    /// <summary>
+    /// Elements with an electrical connector (devices, fixtures, equipment): whether any electrical system
+    /// (circuit) includes them. Elements without one can't be circuited, so they get null, not false.
+    /// </summary>
+    private static bool? OnCircuitOf(Element element)
+    {
+        if (element is not FamilyInstance { MEPModel: { } model } || model.ConnectorManager is not { } connectors)
+        {
+            return null;
+        }
+
+        bool hasElectrical = connectors.Connectors.Cast<Connector>().Any(c => c.Domain == Domain.DomainElectrical);
+        return hasElectrical ? model.GetElectricalSystems().Count > 0 : null;
+    }
+
+    private HashSet<string>? _onlyKeys;
+
+    /// <summary>
+    /// Every parameter the element lists, or only those whose key a rule asks for. It always walks the
+    /// element's own parameter list: asking Revit for one parameter by id (get_Parameter) also returns
+    /// hidden, empty ones the element doesn't list (Step 7 finding: columns whose material is on the type
+    /// looked like they had an empty material of their own).
+    /// </summary>
+    private IEnumerable<ParameterFact> ReadParameters(Element element)
     {
         foreach (Parameter parameter in element.Parameters)
         {
             Definition definition = parameter.Definition;
             string? builtIn = (definition as InternalDefinition)?.BuiltInParameter.ToString();
             Guid? shared = parameter.IsShared ? parameter.GUID : null;
+            string key = ParameterKey.For(builtIn, shared, definition.Name);
+            if (_onlyKeys is not null && !_onlyKeys.Contains(key))
+            {
+                continue; // reading the value (AsValueString, spec) is the costly part; skip what no rule needs
+            }
 
             yield return new ParameterFact(
                 definition.Name,
-                ParameterKey.For(builtIn, shared, definition.Name),
+                key,
                 parameter.StorageType.ToString(),
                 parameter.HasValue,
                 parameter.StorageType == StorageType.String ? parameter.AsString() : parameter.AsValueString(),

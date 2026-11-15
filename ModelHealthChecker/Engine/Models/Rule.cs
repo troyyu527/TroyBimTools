@@ -13,6 +13,9 @@ public enum RuleTarget
 {
     Instance,
     Type,
+
+    /// <summary>The instance's parameter if it has one, else the type's (families differ, e.g. column material).</summary>
+    InstanceOrType,
 }
 
 /// <summary>The kinds of check a rule can make.</summary>

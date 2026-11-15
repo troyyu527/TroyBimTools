@@ -38,6 +38,12 @@ public enum IssueKind
 
     /// <summary>A placed room with no area (not enclosed by bounding elements).</summary>
     NotEnclosedRoom,
+
+    /// <summary>A duct or pipe with a connector connected to nothing.</summary>
+    OpenEnd,
+
+    /// <summary>An electrical device or fixture with a power connector that no circuit includes.</summary>
+    NotOnCircuit,
 }
 
 /// <summary>One finding about one element.</summary>
