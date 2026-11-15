@@ -11,7 +11,7 @@
 
             <SolidColorBrush x:Key="CriticalBrush" Color="#DC2626" />
             <SolidColorBrush x:Key="WarningDotBrush" Color="#F59E0B" />
-            <SolidColorBrush x:Key="InfoBrush" Color="#2563EB" />
+            <SolidColorBrush x:Key="InfoBrush" Color="#0D9488" />
 
             <!-- Pane buttons. Regular buttons are grey with a visible outline; hover is a light blue tint with a
                  blue outline, so no button's resting color looks like the hover highlight. Scan is green. -->

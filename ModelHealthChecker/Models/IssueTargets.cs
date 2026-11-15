@@ -23,11 +23,14 @@ public static class IssueTargets
         return worst;
     }
 
-    /// <summary>The view color for a severity (RGB): red, orange, blue — the same hues as the pane's dots.</summary>
+    /// <summary>
+    /// The view color for a severity (RGB): red, orange, teal — the same hues as the pane's dots. Info is teal,
+    /// not blue: blue would look like Revit's own selection highlight.
+    /// </summary>
     public static (byte R, byte G, byte B) ColorOf(Severity severity) => severity switch
     {
         Severity.Critical => (220, 38, 38),
         Severity.Warning => (245, 158, 11),
-        _ => (37, 99, 235),
+        _ => (13, 148, 136),
     };
 }

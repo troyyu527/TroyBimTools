@@ -44,7 +44,9 @@ is ticked. So filter to Critical, untick everything, and Color in view colors ju
 |---|---|---|
 | Red | Critical | 220, 38, 38 |
 | Orange | Warning | 245, 158, 11 |
-| Blue | Info | 37, 99, 235 |
+| Teal | Info | 13, 148, 136 |
+
+No severity uses blue, so the colors never look like Revit's blue selection highlight.
 
 An element with several issues gets the color of its **worst** one (Critical over Warning over Info).
 The color is applied as Revit's **Override Graphics in View → By Element**: the element's lines and a
