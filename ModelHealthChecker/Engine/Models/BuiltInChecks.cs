@@ -65,7 +65,7 @@ public static class BuiltInChecks
                 {
                     yield return new Issue(RevitWarningId, IssueKind.RevitWarning, severity, element.Id, element.UniqueId,
                         element.Category, null, null, null, null, null, null, IsTypeParameter: false, Value: null,
-                        warning.Description, $"Revit {warning.Severity.ToLowerInvariant()}.", FixValue: null);
+                        warning.Description, $"Revit {warning.Severity.ToLowerInvariant()}.");
                 }
             }
         }
@@ -73,5 +73,5 @@ public static class BuiltInChecks
 
     private static Issue Make(string id, IssueKind kind, Severity severity, ElementFacts element, string message, string detail) =>
         new(id, kind, severity, element.Id, element.UniqueId, element.Category, element.FamilyName, element.TypeName,
-            element.LevelName, element.TypeId, null, null, IsTypeParameter: false, Value: null, message, detail, FixValue: null);
+            element.LevelName, element.TypeId, null, null, IsTypeParameter: false, Value: null, message, detail);
 }

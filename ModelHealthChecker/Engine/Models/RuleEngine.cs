@@ -63,7 +63,7 @@ public static class RuleEngine
             if (element.TypeId is not { } typeId || !typesById.TryGetValue(typeId, out TypeFacts? type))
             {
                 return MakeIssue(rule, element, IssueKind.NoType, null, onType, null,
-                    "The element has no type, so its type parameter can't be checked.", fix: false);
+                    "The element has no type, so its type parameter can't be checked.");
             }
 
             parameters = type.Parameters;
@@ -83,9 +83,9 @@ public static class RuleEngine
 
             return parameter is null
                 ? MakeIssue(rule, element, IssueKind.MissingParameter, null, onType, null,
-                    $"{(onType ? "The type" : "The element")} has no parameter \"{rule.Parameter.Label}\".", fix: false)
+                    $"{(onType ? "The type" : "The element")} has no parameter \"{rule.Parameter.Label}\".")
                 : MakeIssue(rule, element, IssueKind.MissingValue, parameter, onType, null,
-                    $"\"{parameter.Name}\" is empty.", fix: true);
+                    $"\"{parameter.Name}\" is empty.");
         }
 
         string value = parameter.DisplayValue ?? "";
@@ -107,13 +107,13 @@ public static class RuleEngine
                 }
 
                 return matches ? null : MakeIssue(rule, element, IssueKind.InvalidFormat, parameter, onType, value,
-                    $"\"{value}\" doesn't match {rule.Check.Pattern}.", fix: true);
+                    $"\"{value}\" doesn't match {rule.Check.Pattern}.");
 
             case CheckKind.AllowedValues:
                 return rule.Check.Allowed!.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase)
                     ? null
                     : MakeIssue(rule, element, IssueKind.NotAllowed, parameter, onType, value,
-                        $"\"{value}\" is not one of: {string.Join(", ", rule.Check.Allowed!)}.", fix: true);
+                        $"\"{value}\" is not one of: {string.Join(", ", rule.Check.Allowed!)}.");
 
             case CheckKind.NumericRange:
                 return CheckRange(context, element, parameter, onType);
@@ -161,7 +161,7 @@ public static class RuleEngine
             _ => "",
         };
         return MakeIssue(rule, element, IssueKind.OutOfRange, parameter, onType, parameter.DisplayValue,
-            $"{actual} ({limit}).", fix: false);
+            $"{actual} ({limit}).");
     }
 
     private static IEnumerable<Issue> DuplicateMarks(IReadOnlyList<string> categories, IReadOnlyList<ElementFacts> elements)
@@ -184,7 +184,7 @@ public static class RuleEngine
                         element.Id, element.UniqueId, element.Category, element.FamilyName, element.TypeName,
                         element.LevelName, element.TypeId, mark!.Name, mark.Key, IsTypeParameter: false,
                         mark.DisplayValue, $"Duplicate Mark in {element.Category}",
-                        $"Mark \"{group.Key}\" is used by {count} elements.", FixValue: null);
+                        $"Mark \"{group.Key}\" is used by {count} elements.");
                 }
             }
         }
@@ -211,10 +211,10 @@ public static class RuleEngine
         || (parameter.StorageType == "ElementId" && parameter.RawNumber is null or -1);
 
     private static Issue MakeIssue(Rule rule, ElementFacts element, IssueKind kind, ParameterFact? parameter,
-        bool onType, string? value, string detail, bool fix) =>
+        bool onType, string? value, string detail) =>
         new(rule.Id, kind, rule.Severity, element.Id, element.UniqueId, element.Category, element.FamilyName,
             element.TypeName, element.LevelName, element.TypeId, parameter?.Name ?? rule.Parameter.Label,
-            parameter?.Key, onType, value, rule.Message, detail, fix ? rule.FixValue : null);
+            parameter?.Key, onType, value, rule.Message, detail);
 
     private static string Format(double value, string? unit)
     {

@@ -86,8 +86,7 @@
       "target": "instance",
       "check": { "kind": "required" },
       "severity": "info",
-      "message": "Room has no Department",
-      "fix": { "value": "Unassigned" }
+      "message": "Room has no Department"
     },
     {
       "id": "ROOM-AREA-MIN",

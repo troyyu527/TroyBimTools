@@ -1,5 +1,4 @@
 using ModelHealthChecker.Engine.Models;
-using ModelHealthChecker.Engine.Services;
 
 namespace ModelHealthChecker.Services;
 
@@ -32,9 +31,6 @@ public interface IRevitUiActions
 
     /// <summary>Puts back the overrides the elements had before Color, in the active view.</summary>
     Task<ColorResult> ClearColorsAsync();
-
-    /// <summary>Applies a fix plan in one undoable step (F6).</summary>
-    Task<FixReport> FixAsync(FixPlan plan);
 
     /// <summary>Raised on Revit's thread with the elements each transaction changed, while live mode is on (F9).</summary>
     event Action<LiveChangeSet>? ElementsChanged;

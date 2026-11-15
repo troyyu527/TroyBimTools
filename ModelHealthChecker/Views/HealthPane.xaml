@@ -164,8 +164,6 @@
             <Button Style="{StaticResource SecondaryButton}" Content="Reset" Command="{Binding ResetIsolationCommand}" />
             <Button Style="{StaticResource ActionButton}" Content="Color in view" Command="{Binding ColorCommand}" />
             <Button Style="{StaticResource SecondaryButton}" Content="Clear colors" Command="{Binding ClearColorsCommand}" />
-            <Button Style="{StaticResource ActionButton}" Content="Fix selected" Command="{Binding FixCommand}"
-                    ToolTip="Writes the rules' fix values (asks first; one Undo reverts it)" />
             <Button Style="{StaticResource SecondaryButton}" Content="Export .xlsx" Command="{Binding ExportCommand}" />
         </WrapPanel>
 

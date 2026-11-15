@@ -13,7 +13,7 @@ public class AboutViewModel
 
     public string Description =>
         "Checks a Revit model against rules, lists the issues with a health score, " +
-        "and helps you find and fix them.";
+        "and shows you where they are. It only checks: it never changes model data.";
 
     public string Version { get; }
 

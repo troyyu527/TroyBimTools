@@ -4,7 +4,6 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ModelHealthChecker.Engine.Models;
-using ModelHealthChecker.Engine.Services;
 using ModelHealthChecker.Models;
 using ModelHealthChecker.Services;
 
@@ -162,8 +161,7 @@ public partial class HealthViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(LocateCommand), nameof(IsolateCommand),
-        nameof(ResetIsolationCommand), nameof(ColorCommand), nameof(ClearColorsCommand), nameof(FixCommand),
-        nameof(ExportCommand))]
+        nameof(ResetIsolationCommand), nameof(ColorCommand), nameof(ClearColorsCommand), nameof(ExportCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -256,39 +254,6 @@ public partial class HealthViewModel : ObservableObject
             TrendText = "History not available: " + ex.Message;
         }
     }
-
-    /// <summary>
-    /// Fix selected (F6): plans the writes for the ticked (or shown) issues, asks the user, applies them as
-    /// one undo, then scans again so the list shows what is left.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanAct))]
-    private Task FixAsync() => RunAsync(async () =>
-    {
-        IReadOnlyList<Issue> targets = Targets();
-        FixPlan plan = FixPlanner.Plan(targets);
-        if (plan.Writes.Count == 0)
-        {
-            string why = plan.Skipped.Select(s => s.Reason).Distinct().FirstOrDefault() ?? "nothing selected";
-            return $"None of these {targets.Count} issue(s) can be fixed automatically ({why}).";
-        }
-
-        int onTypes = plan.Writes.Count(w => w.IsType);
-        string question = $"Write {plan.Writes.Count} value(s) to fix {plan.IssueCount} issue(s)?" +
-                          (onTypes > 0 ? $"\n{onTypes} of them are type parameters: every instance of those types changes." : "") +
-                          (plan.Skipped.Count > 0 ? $"\n{plan.Skipped.Count} issue(s) can't be fixed and stay as they are." : "") +
-                          "\nOne Undo reverts the whole fix.";
-        if (!Prompts.Confirm("Fix selected issues", question))
-        {
-            return "Fix cancelled; nothing changed.";
-        }
-
-        FixReport report = await _revit.FixAsync(plan);
-        string fixedText = $"Fixed {report.Applied.Sum(w => w.Issues.Count)} issue(s) with {report.Applied.Count} write(s)" +
-                           (report.Failed.Count > 0 ? $"; {report.Failed.Count} write(s) failed: {report.Failed[0].Reason}" : "") +
-                           $". Undo: \"{report.TransactionName}\".";
-        await ScanAndShowAsync();
-        return fixedText;
-    });
 
     /// <summary>Export the last scan to .xlsx (F7).</summary>
     [RelayCommand(CanExecute = nameof(CanAct))]
@@ -408,7 +373,6 @@ public partial class HealthViewModel : ObservableObject
         LocateCommand.NotifyCanExecuteChanged();
         IsolateCommand.NotifyCanExecuteChanged();
         ColorCommand.NotifyCanExecuteChanged();
-        FixCommand.NotifyCanExecuteChanged();
         ExportCommand.NotifyCanExecuteChanged();
     }
 

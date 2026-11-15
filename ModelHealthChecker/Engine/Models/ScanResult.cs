@@ -23,7 +23,8 @@ public sealed record ScanResult(
     IReadOnlyList<Issue> Issues,
     IReadOnlyList<RuleProblem> RuleProblems)
 {
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>2: issues have no FixValue (the tool only checks, 2026-11-14).</summary>
+    public const int CurrentSchemaVersion = 2;
 
     /// <summary>Builds the result of an evaluation: counts and score are computed here, never passed in.</summary>
     public static ScanResult From(string modelTitle, string revitVersion, string scope, RuleSet ruleSet,

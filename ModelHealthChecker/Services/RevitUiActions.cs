@@ -15,7 +15,6 @@ public sealed class RevitUiActions : IRevitUiActions
     private readonly RuleStore _rules;
     private readonly string _defaultRulesPath;
     private readonly ViewColorizer _colorizer = new();
-    private readonly RevitFixer _fixer = new();
 
     public RevitUiActions(RevitRequestHandler requests, FileLog log, ScanService scanner, RuleStore rules, string defaultRulesPath)
     {
@@ -160,15 +159,6 @@ public sealed class RevitUiActions : IRevitUiActions
 
     /// <summary>The updater's cost of the last edit, in microseconds (N4).</summary>
     internal double LastUpdaterMicroseconds => _updater.LastExecuteMicroseconds;
-
-    public Task<FixReport> FixAsync(FixPlan plan) =>
-        _requests.Enqueue(app =>
-        {
-            FixReport report = _fixer.Apply(ActiveDocument(app), plan);
-            _log.Info($"{report.TransactionName}: {report.Applied.Count} write(s) applied, {report.Failed.Count} failed" +
-                      string.Concat(report.Failed.Select(f => $"; {f.Write.TargetId} {f.Write.ParameterName}: {f.Reason}")));
-            return report;
-        });
 
     /// <summary>
     /// A view that shows the elements: a floor plan of the first element's level, else any 3D view. Views

@@ -30,7 +30,7 @@ public partial class IssueRowViewModel : ObservableObject
         get
         {
             string where = Issue.FamilyName is null ? "" : $"\n{Issue.FamilyName} : {Issue.TypeName}";
-            string type = Issue.IsTypeParameter ? "\nA type parameter: fixing it changes every instance of the type." : "";
+            string type = Issue.IsTypeParameter ? "\nA type parameter: every instance of the type has this problem." : "";
             return $"{Issue.Detail}{where}{type}";
         }
     }

@@ -17,7 +17,7 @@ public static class RuleSetParser
 
     private static readonly HashSet<string> RuleFields = new(StringComparer.Ordinal)
     {
-        "id", "category", "parameter", "target", "check", "severity", "message", "fix", "comment",
+        "id", "category", "parameter", "target", "check", "severity", "message", "comment",
     };
 
     public static RuleSetParseResult Parse(string json, string source)
@@ -177,7 +177,6 @@ public static class RuleSetParser
         }
 
         RuleCheck? check = ReadCheck(item, fatal);
-        string? fix = ReadFix(item, check, fatal);
 
         errors.AddRange(fatal);
         if (fatal.Count > 0)
@@ -185,7 +184,7 @@ public static class RuleSetParser
             return null;
         }
 
-        return new Rule(id!, category!, parameter!, target!.Value, check!, severity!.Value, message!, fix);
+        return new Rule(id!, category!, parameter!, target!.Value, check!, severity!.Value, message!);
     }
 
     private static ParameterRef? ReadParameter(JsonElement item, List<string> fatal)
@@ -295,36 +294,6 @@ public static class RuleSetParser
             default:
                 return null; // ReadEnum already said why.
         }
-    }
-
-    private static string? ReadFix(JsonElement item, RuleCheck? check, List<string> fatal)
-    {
-        if (!item.TryGetProperty("fix", out JsonElement f))
-        {
-            return null;
-        }
-
-        string? value = f.ValueKind == JsonValueKind.Object ? OptionalString(f, "value") : null;
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            fatal.Add("\"fix\" must be an object with a non-empty \"value\"");
-            return null;
-        }
-
-        switch (check?.Kind)
-        {
-            case CheckKind.NumericRange:
-                fatal.Add("a numericRange rule can't have a fix (a fixed number would hide real sizes)");
-                return null;
-            case CheckKind.AllowedValues when !check.Allowed!.Contains(value.Trim(), StringComparer.OrdinalIgnoreCase):
-                fatal.Add($"the fix value \"{value}\" is not one of the allowed values");
-                return null;
-            case CheckKind.Regex when !Regex.IsMatch(value, check.Pattern!, RegexOptions.CultureInvariant, RegexTimeout):
-                fatal.Add($"the fix value \"{value}\" doesn't match the pattern");
-                return null;
-        }
-
-        return value;
     }
 
     private static T? ReadEnum<T>(JsonElement element, string field, T? fallback, List<string> fatal)

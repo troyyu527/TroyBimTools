@@ -71,7 +71,6 @@ public sealed record RuleCheck(
 
 /// <summary>One rule from a rule file.</summary>
 /// <param name="Category">A BuiltInCategory name, e.g. "OST_Walls".</param>
-/// <param name="FixValue">The value "Fix selected" writes, or null when the rule has no fix.</param>
 public sealed record Rule(
     string Id,
     string Category,
@@ -79,8 +78,7 @@ public sealed record Rule(
     RuleTarget Target,
     RuleCheck Check,
     Severity Severity,
-    string Message,
-    string? FixValue = null);
+    string Message);
 
 /// <summary>A rule file: its rules and the categories checked for duplicate Mark values.</summary>
 public sealed record RuleSet(

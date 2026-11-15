@@ -19,7 +19,7 @@ public sealed class ExcelReportWriter : IReportWriter
     internal static readonly string[] IssueColumns =
     {
         "Element ID", "Unique ID", "Category", "Family", "Type", "Level", "Parameter", "Problem", "Detail", "Value",
-        "Rule", "Kind", "Type parameter", "Fix value",
+        "Rule", "Kind", "Type parameter",
     };
 
     public void Write(ScanResult scan, string path)
@@ -92,7 +92,7 @@ public sealed class ExcelReportWriter : IReportWriter
             {
                 issue.ElementId, issue.UniqueId, issue.Category, issue.FamilyName, issue.TypeName, issue.LevelName,
                 issue.ParameterName, issue.Message, issue.Detail, issue.Value, issue.RuleId, issue.Kind.ToString(),
-                issue.IsTypeParameter ? "yes" : "no", issue.FixValue,
+                issue.IsTypeParameter ? "yes" : "no",
             };
             for (int c = 0; c < values.Length; c++)
             {

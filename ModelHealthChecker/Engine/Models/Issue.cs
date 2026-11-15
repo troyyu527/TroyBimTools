@@ -42,10 +42,9 @@ public enum IssueKind
 
 /// <summary>One finding about one element.</summary>
 /// <param name="RuleId">The rule's id, or a built-in check's id such as "BUILTIN-DUPLICATE-MARK".</param>
-/// <param name="IsTypeParameter">True when the value lives on the type, so a fix changes every instance of it.</param>
+/// <param name="IsTypeParameter">True when the value lives on the type, so every instance of it shares the problem.</param>
 /// <param name="Value">The value found, as Revit shows it (null when missing).</param>
 /// <param name="Detail">Why it failed, with numbers and units, e.g. "0 mm (minimum 815 mm)".</param>
-/// <param name="FixValue">What "Fix selected" would write, or null when there is no fix.</param>
 public sealed record Issue(
     string RuleId,
     IssueKind Kind,
@@ -62,5 +61,4 @@ public sealed record Issue(
     bool IsTypeParameter,
     string? Value,
     string Message,
-    string? Detail,
-    string? FixValue);
+    string? Detail);
