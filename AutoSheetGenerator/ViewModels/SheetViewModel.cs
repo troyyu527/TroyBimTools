@@ -281,13 +281,14 @@ public partial class SheetViewModel : ObservableObject
     /// progress and no Cancel while it runs. A number = progress and Cancel between groups, one undo step per group.
     /// </summary>
     [ObservableProperty]
-    private int _chunkSize;
+    private int _chunkSize = SheetPlan.Automatic;
 
-    /// <summary>The run-size choices the window offers.</summary>
+    /// <summary>The run-size choices the window offers; Automatic is the default (the user's choice, 2026-11-15).</summary>
     public IReadOnlyList<ColumnOption> ChunkSizes { get; } = new[]
     {
+        new ColumnOption(SheetPlan.Automatic, $"Automatic: all at once below {SheetPlan.AutomaticGroupFromViews} views, else in groups"),
         new ColumnOption(0, "All at once: one Undo, no Cancel while it runs"),
-        new ColumnOption(10, "In groups of 10: progress and Cancel, one Undo per group"),
+        new ColumnOption(SheetPlan.GroupSize, $"In groups of {SheetPlan.GroupSize}: progress and Cancel, one Undo per group"),
     };
 
     [ObservableProperty]
@@ -322,7 +323,7 @@ public partial class SheetViewModel : ObservableObject
             }.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value.Trim())
             : null;
         SheetPlan plan = SheetPlan.From(_allRows.Where(r => r.IsChecked).Select(r => r.Row), projectValues);
-        IReadOnlyList<IReadOnlyList<SheetJob>> chunks = plan.Chunks(ChunkSize);
+        IReadOnlyList<IReadOnlyList<SheetJob>> chunks = plan.Chunks(plan.ChunkSizeFor(ChunkSize));
 
         IsBusy = IsRunning = true;
         Progress = 0;

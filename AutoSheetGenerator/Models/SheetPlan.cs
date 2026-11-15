@@ -20,6 +20,21 @@ public sealed record SheetPlan(IReadOnlyList<SheetJob> Jobs, IReadOnlyDictionary
             .ToList(),
             projectInformation);
 
+    /// <summary>The Run setting "Automatic" (the user's choice for the default, 2026-11-15).</summary>
+    public const int Automatic = -1;
+
+    /// <summary>From this many views to place, Automatic runs in groups (placing a view costs about 1.7 s in Revit, S5-1).</summary>
+    public const int AutomaticGroupFromViews = 15;
+
+    public const int GroupSize = 10;
+
+    /// <summary>
+    /// The group size to run with: Automatic is all at once (one Undo) when the plan places fewer than
+    /// <see cref="AutomaticGroupFromViews"/> views, else groups of <see cref="GroupSize"/> (progress and Cancel).
+    /// </summary>
+    public int ChunkSizeFor(int setting) =>
+        setting != Automatic ? setting : Jobs.Sum(j => j.ViewIds.Count) < AutomaticGroupFromViews ? 0 : GroupSize;
+
     /// <summary>The jobs in groups of <paramref name="size"/> (all in one group when size is 0 or more than the count).</summary>
     public IReadOnlyList<IReadOnlyList<SheetJob>> Chunks(int size) =>
         size <= 0 || size >= Jobs.Count
