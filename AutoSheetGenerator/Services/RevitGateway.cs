@@ -21,8 +21,8 @@ public sealed class RevitGateway : IRevitGateway
 
     public Task<ProjectSnapshot> ReadProjectAsync() => _requests.Enqueue(app => _reader.Read(ActiveDocument(app)));
 
-    public Task<long> CreateSheetAsync(string number, string name, long titleBlockTypeId) =>
-        _requests.Enqueue(app => _writer.CreateOne(ActiveDocument(app), number, name, titleBlockTypeId));
+    public Task<BatchResult> RunBatchAsync(IReadOnlyList<SheetJob> jobs, IReadOnlyDictionary<string, string>? projectInformation, string undoName) =>
+        _requests.Enqueue(app => _writer.Run(ActiveDocument(app), jobs, projectInformation, undoName));
 
     private static Document ActiveDocument(UIApplication app) =>
         app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");

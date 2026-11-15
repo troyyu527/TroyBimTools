@@ -95,7 +95,7 @@ public partial class SheetViewModel : ObservableObject
     private string _counts = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(LoadListCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadProjectCommand), nameof(LoadListCommand), nameof(StartCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -233,9 +233,12 @@ public partial class SheetViewModel : ObservableObject
                     }
 
                     UpdateCounts();
+                    StartCommand.NotifyCanExecuteChanged();
                 }
             };
         }
+
+        StartCommand.NotifyCanExecuteChanged();
 
         string keep = StatusFilter;
         StatusFilters.Clear();
@@ -270,6 +273,102 @@ public partial class SheetViewModel : ObservableObject
 
         string byStatus = string.Join(" · ", _allRows.GroupBy(r => r.Row.Status).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.First().Status.ToLowerInvariant()}"));
         Counts = $"{_allRows.Count} rows: {byStatus} — {_allRows.Count(r => r.IsChecked)} ticked to run";
+    }
+
+    /// <summary>
+    /// How many sheets one Revit call makes. 0 = all in one call: one undo step for the whole batch, but no
+    /// progress and no Cancel while it runs. A number = progress and Cancel between groups, one undo step per group.
+    /// </summary>
+    [ObservableProperty]
+    private int _chunkSize;
+
+    /// <summary>The run-size choices the window offers.</summary>
+    public IReadOnlyList<ColumnOption> ChunkSizes { get; } = new[]
+    {
+        new ColumnOption(0, "All at once: one Undo, no Cancel while it runs"),
+        new ColumnOption(10, "In groups of 10: progress and Cancel, one Undo per group"),
+    };
+
+    [ObservableProperty]
+    private double _progress;
+
+    [ObservableProperty]
+    private bool _isRunning;
+
+    /// <summary>The batch log (F9): what was made, what failed and where a cancelled run stopped.</summary>
+    public ObservableCollection<string> LogLines { get; } = new();
+
+    /// <summary>The last run's result, for the checks.</summary>
+    public BatchResult? LastRun { get; private set; }
+
+    private void Log(string line) => LogLines.Insert(0, $"{DateTime.Now:HH:mm:ss}  {line}");
+
+    private bool CanStart() => !IsBusy && _allRows.Any(r => r.IsChecked && r.CanRun);
+
+    /// <summary>
+    /// Start batch generation (F6–F9): the ticked rows, in groups of <see cref="ChunkSize"/>; each group is one
+    /// undo step. Cancel stops between groups: groups done stay, and the log says where it stopped. Afterwards
+    /// the project is read again, so the preview shows the new state.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanStart), IncludeCancelCommand = true)]
+    private async Task StartAsync(CancellationToken cancel)
+    {
+        IReadOnlyDictionary<string, string>? projectValues = WriteProjectInformation
+            ? new Dictionary<string, string>
+            {
+                ["BIP:PROJECT_NUMBER"] = ProjectNumber, ["BIP:PROJECT_NAME"] = ProjectName,
+                ["BIP:CLIENT_NAME"] = ClientName, ["BIP:PROJECT_ISSUE_DATE"] = IssueDate,
+            }.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value.Trim())
+            : null;
+        SheetPlan plan = SheetPlan.From(_allRows.Where(r => r.IsChecked).Select(r => r.Row), projectValues);
+        IReadOnlyList<IReadOnlyList<SheetJob>> chunks = plan.Chunks(ChunkSize);
+
+        IsBusy = IsRunning = true;
+        Progress = 0;
+        BatchResult total = BatchResult.Empty;
+        int done = 0;
+        try
+        {
+            for (int i = 0; i < chunks.Count; i++)
+            {
+                if (cancel.IsCancellationRequested)
+                {
+                    Log($"Cancelled before {chunks[i][0].Label}; {done} of {plan.Jobs.Count} sheet(s) done, they stay");
+                    break;
+                }
+
+                Status = $"Creating {chunks[i][0].Number}… ({done + 1}–{done + chunks[i].Count} of {plan.Jobs.Count})";
+                string undo = chunks.Count == 1 ? RevitSheetWriter.UndoName : $"{RevitSheetWriter.UndoName} {i + 1} of {chunks.Count}";
+                BatchResult part = await _revit.RunBatchAsync(chunks[i], i == 0 ? plan.ProjectInformation : null, undo);
+                total = total.Plus(part);
+                done += chunks[i].Count;
+                Progress = 100.0 * done / plan.Jobs.Count;
+            }
+
+            LastRun = total;
+            Log($"Batch: {total.Summary} in {total.DurationMs / 1000.0:0.0} s");
+            foreach (string failure in total.Failures)
+            {
+                Log("  failed: " + failure);
+            }
+
+            foreach (string warning in total.Warnings)
+            {
+                Log("  warning: " + warning);
+            }
+
+            await ReadProjectCore();
+            Status = total.Summary + (chunks.Count == 1 ? ". One Undo reverts the batch." : $". Undo reverts it in {chunks.Count} steps.");
+        }
+        catch (Exception ex)
+        {
+            Status = "Failed: " + ex.Message;
+            Log("Batch failed: " + ex.Message);
+        }
+        finally
+        {
+            IsBusy = IsRunning = false;
+        }
     }
 
     /// <summary>"A", "B", … "AA" for a 0-based column index, as Excel names columns.</summary>

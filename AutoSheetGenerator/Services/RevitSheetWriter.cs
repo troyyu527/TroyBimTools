@@ -1,35 +1,159 @@
+using System.Diagnostics;
+using AutoSheetGenerator.Models;
 using Autodesk.Revit.DB;
 
 namespace AutoSheetGenerator.Services;
 
 /// <summary>
-/// Creates sheets. Step 1: one sheet in its own transaction, the number checked against the project first,
-/// because ViewSheet.Create makes the sheet before its number is set (the concept's orphan-sheet bug).
+/// Creates and updates sheets (F5–F7). One call runs one group of jobs as one undo step: a Transaction with
+/// a SubTransaction per sheet, so a sheet that fails rolls back alone and leaves no half-made sheet (the
+/// concept's orphan-sheet bug). The number is checked against the project before ViewSheet.Create, because
+/// Revit creates the sheet before its number is set (S1-4).
 /// </summary>
 public sealed class RevitSheetWriter
 {
-    /// <summary>Creates one sheet; returns its id. Throws InvalidOperationException if the number is taken.</summary>
-    public long CreateOne(Document doc, string number, string name, long titleBlockTypeId)
+    public const string UndoName = "Auto-Sheet batch";
+
+    /// <summary>Runs the jobs (and the Project Information values, if given) as one undo step named <paramref name="undoName"/>.</summary>
+    public BatchResult Run(Document doc, IReadOnlyList<SheetJob> jobs, IReadOnlyDictionary<string, string>? projectInformation, string undoName)
     {
-        bool taken = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
-            .Any(s => string.Equals(s.SheetNumber, number, StringComparison.OrdinalIgnoreCase));
-        if (taken)
-        {
-            throw new InvalidOperationException($"Sheet number \"{number}\" already exists.");
-        }
+        var watch = Stopwatch.StartNew();
+        var failures = new List<string>();
+        var warnings = new List<string>();
+        int created = 0, updated = 0, projectValues = 0;
+        var numbers = new HashSet<string>(new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
+            .Select(s => s.SheetNumber), StringComparer.OrdinalIgnoreCase);
 
-        using var transaction = new Transaction(doc, $"Create sheet {number}");
+        using var transaction = new Transaction(doc, undoName);
         transaction.Start();
-        var symbol = (FamilySymbol)doc.GetElement(new ElementId(titleBlockTypeId));
-        if (!symbol.IsActive)
+
+        if (projectInformation is { Count: > 0 })
         {
-            symbol.Activate();
+            using var sub = new SubTransaction(doc);
+            sub.Start();
+            projectValues = SetParameters(doc.ProjectInformation, projectInformation, "Project Information", warnings);
+            sub.Commit();
         }
 
-        ViewSheet sheet = ViewSheet.Create(doc, symbol.Id);
-        sheet.SheetNumber = number;
-        sheet.Name = name;
-        transaction.Commit();
-        return sheet.Id.Value;
+        foreach (SheetJob job in jobs)
+        {
+            using var sub = new SubTransaction(doc);
+            sub.Start();
+            try
+            {
+                ViewSheet sheet = job.IsUpdate ? Existing(doc, job) : Create(doc, job, numbers);
+                if (!job.IsUpdate || sheet.Name != job.Name)
+                {
+                    sheet.Name = job.Name;
+                }
+
+                SetParameters(sheet, job.Parameters, job.Label, warnings);
+                sub.Commit();
+                if (job.IsUpdate)
+                {
+                    updated++;
+                }
+                else
+                {
+                    numbers.Add(job.Number);
+                    created++;
+                }
+            }
+            catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+            {
+                sub.RollBack();
+                failures.Add($"{job.Label}: {ex.Message}");
+            }
+        }
+
+        if (created + updated + projectValues == 0)
+        {
+            transaction.RollBack();
+        }
+        else if (transaction.Commit() != TransactionStatus.Committed)
+        {
+            failures.Add("Revit did not commit the batch; nothing was changed");
+            return new BatchResult(0, 0, failures, warnings, 0, watch.ElapsedMilliseconds);
+        }
+
+        return new BatchResult(created, updated, failures, warnings, projectValues, watch.ElapsedMilliseconds);
+    }
+
+    private static ViewSheet Existing(Document doc, SheetJob job) =>
+        doc.GetElement(new ElementId(job.ExistingSheetId!.Value)) as ViewSheet
+        ?? throw new InvalidOperationException("The sheet to update is not in the model any more");
+
+    private static ViewSheet Create(Document doc, SheetJob job, HashSet<string> numbers)
+    {
+        if (numbers.Contains(job.Number))
+        {
+            throw new InvalidOperationException($"Sheet number \"{job.Number}\" exists (made since the preview?)");
+        }
+
+        if (doc.GetElement(new ElementId(job.TitleBlockId)) is not FamilySymbol titleBlock)
+        {
+            throw new InvalidOperationException("The title block type is not in the model any more");
+        }
+
+        if (!titleBlock.IsActive)
+        {
+            titleBlock.Activate();
+        }
+
+        ViewSheet sheet = ViewSheet.Create(doc, titleBlock.Id);
+        sheet.SheetNumber = job.Number;
+        return sheet;
+    }
+
+    /// <summary>
+    /// Sets text values by key ("BIP:…", "SP:…", "NAME:…"); a parameter the element doesn't have, or can't
+    /// take, is a warning, not a failure. Returns how many were set.
+    /// </summary>
+    private static int SetParameters(Element element, IReadOnlyDictionary<string, string> values, string label, List<string> warnings)
+    {
+        int set = 0;
+        foreach ((string key, string value) in values)
+        {
+            Parameter? parameter = Find(element, key);
+            string name = key[(key.IndexOf(':') + 1)..];
+            if (parameter is null)
+            {
+                warnings.Add($"{label}: no parameter \"{name}\"");
+                continue;
+            }
+
+            if (parameter.IsReadOnly)
+            {
+                warnings.Add($"{label}: \"{name}\" is read-only");
+                continue;
+            }
+
+            bool ok = parameter.StorageType == StorageType.String ? parameter.Set(value) : parameter.SetValueString(value);
+            if (ok)
+            {
+                set++;
+            }
+            else
+            {
+                warnings.Add($"{label}: \"{name}\" refused \"{value}\"");
+            }
+        }
+
+        return set;
+    }
+
+    private static Parameter? Find(Element element, string key)
+    {
+        if (key.StartsWith("BIP:", StringComparison.Ordinal) && Enum.TryParse(key[4..], out BuiltInParameter bip))
+        {
+            return element.get_Parameter(bip);
+        }
+
+        if (key.StartsWith("SP:", StringComparison.Ordinal) && Guid.TryParse(key[3..], out Guid guid))
+        {
+            return element.get_Parameter(guid);
+        }
+
+        return key.StartsWith("NAME:", StringComparison.Ordinal) ? element.LookupParameter(key[5..]) : null;
     }
 }

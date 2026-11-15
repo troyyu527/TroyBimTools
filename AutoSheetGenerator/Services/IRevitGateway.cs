@@ -11,6 +11,9 @@ public interface IRevitGateway
     /// <summary>Title blocks, sheets, views and Project Information of the active document.</summary>
     Task<ProjectSnapshot> ReadProjectAsync();
 
-    /// <summary>Step 1 spike: creates one sheet; returns its id.</summary>
-    Task<long> CreateSheetAsync(string number, string name, long titleBlockTypeId);
+    /// <summary>
+    /// Creates or updates the jobs (and writes the Project Information values, if given) as one undo step;
+    /// the only call that changes the model.
+    /// </summary>
+    Task<BatchResult> RunBatchAsync(IReadOnlyList<SheetJob> jobs, IReadOnlyDictionary<string, string>? projectInformation, string undoName);
 }
