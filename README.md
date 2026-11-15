@@ -7,7 +7,7 @@ parameters, sheets, dimensions, model checking, and running the same checking en
 
 | Project | What it does |
 |---------|--------------|
-| `ModelHealthChecker/` | Rule-based model checks with a dockable results pane, live checks and fixes |
+| `ModelHealthChecker/` | Rule-based model checks for architecture, structure and MEP: a dockable results pane with a health score, colors in the view, live re-checks and an Excel report |
 | `ParameterSyncPro/` | Round-trips element parameters to Excel with a preview before any change |
 | `AutoSheetGenerator/` | Creates sheets with title blocks and views from a list, and exports PDF/DWG |
 | `SmartAutoDimensioner/` | Places dimension strings for grids, walls and openings in the active view |
