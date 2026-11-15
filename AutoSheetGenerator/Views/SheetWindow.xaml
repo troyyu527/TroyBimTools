@@ -1,0 +1,41 @@
+<!-- The modeless Auto-Sheet Generator window. Step 1: read the project and create one sheet through the ExternalEvent. -->
+<Window x:Class="AutoSheetGenerator.Views.SheetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Auto-Sheet Generator" Width="560" Height="320" MinWidth="420" MinHeight="260"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="White">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/TroyBimTools.Common;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <StackPanel Margin="16">
+        <TextBlock Style="{StaticResource TitleText}" Text="Auto-Sheet Generator" />
+        <TextBlock Style="{StaticResource MutedText}" Margin="0,4,0,12" Text="Revit stays usable while this window is open." />
+        <Button Style="{StaticResource SecondaryButton}" Content="Read project" Command="{Binding ReadProjectCommand}" HorizontalAlignment="Left" />
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="100" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Title block" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding TitleBlocks}" SelectedItem="{Binding TitleBlock}"
+                      DisplayMemberPath="FullName" Margin="0,2" />
+            <TextBlock Grid.Row="1" Text="Sheet number" VerticalAlignment="Center" />
+            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SheetNumber, UpdateSourceTrigger=PropertyChanged}" Margin="0,2" />
+            <TextBlock Grid.Row="2" Text="Sheet name" VerticalAlignment="Center" />
+            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SheetName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2" />
+        </Grid>
+        <Button Style="{StaticResource PrimaryButton}" Content="Create sheet" Command="{Binding CreateSheetCommand}"
+                HorizontalAlignment="Left" Margin="0,10,0,0" />
+        <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
+    </StackPanel>
+</Window>

@@ -7,5 +7,6 @@
     <Project Path="ModelHealthChecker/Engine/ModelHealthChecker.Engine.csproj" />
   </Folder>
   <Project Path="ModelHealthChecker/ModelHealthChecker.csproj" />
+  <Project Path="AutoSheetGenerator/AutoSheetGenerator.csproj" />
   <Project Path="ParameterSyncPro/ParameterSyncPro.csproj" />
 </Solution>

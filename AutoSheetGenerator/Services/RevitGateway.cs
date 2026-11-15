@@ -1,0 +1,29 @@
+using AutoSheetGenerator.Models;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using TroyBimTools.Common;
+
+namespace AutoSheetGenerator.Services;
+
+/// <summary>Revit implementation of the window's calls, run through Common's RevitRequestHandler.</summary>
+public sealed class RevitGateway : IRevitGateway
+{
+    private readonly RevitRequestHandler _requests;
+    private readonly RevitProjectReader _reader;
+    private readonly RevitSheetWriter _writer;
+
+    public RevitGateway(RevitRequestHandler requests, RevitProjectReader reader, RevitSheetWriter writer)
+    {
+        _requests = requests;
+        _reader = reader;
+        _writer = writer;
+    }
+
+    public Task<ProjectSnapshot> ReadProjectAsync() => _requests.Enqueue(app => _reader.Read(ActiveDocument(app)));
+
+    public Task<long> CreateSheetAsync(string number, string name, long titleBlockTypeId) =>
+        _requests.Enqueue(app => _writer.CreateOne(ActiveDocument(app), number, name, titleBlockTypeId));
+
+    private static Document ActiveDocument(UIApplication app) =>
+        app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");
+}

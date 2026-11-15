@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseRevitUI>true</UseRevitUI>
+    <RootNamespace>AutoSheetGenerator</RootNamespace>
+    <!-- A plug-in: copy NuGet packages next to the DLL so Revit can load them. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- Where Revit 2025 looks for per-user add-in manifests. -->
+    <RevitAddinsDir>$(APPDATA)\Autodesk\Revit\Addins\2025\</RevitAddinsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Common\TroyBimTools.Common.csproj" />
+  </ItemGroup>
+
+  <!-- Same versions as the other add-ins: Revit loads one copy of each for every add-in. -->
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AutoSheetGenerator.Tests" />
+    <InternalsVisibleTo Include="AutoSheetGenerator.RevitChecks" />
+  </ItemGroup>
+
+  <!--
+    Dev only: after a Debug build, put a copy of the manifest into Revit's add-in folder,
+    pointing at the DLL just built. Close Revit before building: Revit locks the DLL.
+  -->
+  <Target Name="InstallDevManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <Copy SourceFiles="AutoSheetGenerator.addin" DestinationFolder="$(RevitAddinsDir)" />
+    <XmlPoke XmlInputPath="$(RevitAddinsDir)AutoSheetGenerator.addin" Query="/RevitAddIns/AddIn/Assembly" Value="$(TargetPath)" />
+    <Message Importance="high" Text="Dev manifest: $(RevitAddinsDir)AutoSheetGenerator.addin -&gt; $(TargetPath)" />
+  </Target>
+
+  <Target Name="RemoveDevManifest" AfterTargets="Clean">
+    <Delete Files="$(RevitAddinsDir)AutoSheetGenerator.addin" />
+  </Target>
+
+</Project>
