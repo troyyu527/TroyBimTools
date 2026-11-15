@@ -9,22 +9,33 @@ namespace SmartAutoDimensioner.Models;
 /// </summary>
 public static class StringPlanner
 {
-    /// <summary>All strings for the ticked targets.</summary>
-    public static PlanResult Plan(PlanSnapshot snapshot, DimensionTargets targets, DimensionOptions options)
+    /// <summary>
+    /// All strings for the ticked targets. With picked elements (pick mode, F11) only those are dimensioned:
+    /// the picked grids; the picked columns (to any grid); the doors and windows that were picked or sit in a
+    /// picked wall.
+    /// </summary>
+    public static PlanResult Plan(PlanSnapshot snapshot, DimensionTargets targets, DimensionOptions options, IReadOnlyCollection<long>? picked = null)
     {
+        bool all = picked is null || picked.Count == 0;
+        var pick = all ? new HashSet<long>() : picked!.ToHashSet();
+        bool Picked(long id) => all || pick.Contains(id);
+        bool OpeningPicked(InstanceInfo o) => all || pick.Contains(o.Id) || (o.HostId is { } host && pick.Contains(host));
+
         PlanResult result = PlanResult.Empty;
-        if (targets.Grids)
+        var grids = snapshot.Grids.Where(g => Picked(g.Id)).ToList();
+        if (targets.Grids && grids.Count > 0)
         {
-            result = result.Concat(PlanGrids(snapshot.Grids, options));
+            result = result.Concat(PlanGrids(grids, options));
         }
 
-        if (targets.Columns)
+        var columns = snapshot.Columns.Where(c => Picked(c.Id)).ToList();
+        if (targets.Columns && columns.Count > 0)
         {
-            result = result.Concat(PlanColumns(snapshot.Columns, snapshot.Grids, options));
+            result = result.Concat(PlanColumns(columns, snapshot.Grids, options));
         }
 
         var openings = (targets.Doors ? snapshot.Doors : Array.Empty<InstanceInfo>())
-            .Concat(targets.Windows ? snapshot.Windows : Array.Empty<InstanceInfo>()).ToList();
+            .Concat(targets.Windows ? snapshot.Windows : Array.Empty<InstanceInfo>()).Where(OpeningPicked).ToList();
         if (openings.Count > 0)
         {
             result = result.Concat(PlanOpenings(snapshot.Walls, openings, options));

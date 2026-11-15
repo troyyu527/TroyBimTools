@@ -11,9 +11,19 @@ public sealed record CreatedDimension(string Label, long DimensionId, IReadOnlyL
 /// <summary>A planned string Revit refused, and why.</summary>
 public sealed record FailedString(string Label, string Reason);
 
-/// <summary>What one Run did (F7): dimensions created, strings Revit refused, and elements the planner skipped.</summary>
-public sealed record RunReport(IReadOnlyList<CreatedDimension> Created, IReadOnlyList<FailedString> Failed, IReadOnlyList<SkippedItem> Skipped)
+/// <summary>
+/// What one Run did (F7): dimensions created, strings Revit refused, elements the planner skipped, and how
+/// many of the tool's earlier dimensions in the view it replaced (F8).
+/// </summary>
+public sealed record RunReport(IReadOnlyList<CreatedDimension> Created, IReadOnlyList<FailedString> Failed, IReadOnlyList<SkippedItem> Skipped,
+    int Replaced = 0)
 {
+    /// <summary>One line per refused string and skipped element, for the pane's list.</summary>
+    public IReadOnlyList<string> Details =>
+        Failed.Select(f => $"Refused: {f.Label} — {f.Reason}")
+            .Concat(Skipped.Select(s => $"Skipped: {s.Name} — {s.Reason}"))
+            .ToList();
+
     public static readonly RunReport Nothing = new(Array.Empty<CreatedDimension>(), Array.Empty<FailedString>(), Array.Empty<SkippedItem>());
 
     /// <summary>One line for the pane, e.g. "10 dimensions created, 1 skipped".</summary>
@@ -30,6 +40,11 @@ public sealed record RunReport(IReadOnlyList<CreatedDimension> Created, IReadOnl
             if (Skipped.Count > 0)
             {
                 parts.Add($"{Skipped.Count} skipped");
+            }
+
+            if (Replaced > 0)
+            {
+                parts.Add($"{Replaced} earlier replaced");
             }
 
             int wrong = Created.Count(c => !c.Matches());

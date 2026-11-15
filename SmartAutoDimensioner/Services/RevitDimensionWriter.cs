@@ -20,15 +20,20 @@ public sealed class RevitDimensionWriter
 
     public RevitDimensionWriter(ReferenceFinder finder) => _finder = finder;
 
-    /// <summary>Creates the strings in the view; dimensionTypeId null uses the project's default linear type.</summary>
-    public (IReadOnlyList<CreatedDimension> Created, IReadOnlyList<FailedString> Failed) Write(Document doc, ViewPlan view,
-        IReadOnlyList<DimensionString> strings, ElementId? dimensionTypeId = null)
+    /// <summary>
+    /// Creates the strings in the view and tags each one (F8); dimensionTypeId null uses the project's default
+    /// linear type. With replace, the tool's earlier dimensions in this view are deleted first, in the same
+    /// undo step (a rerun replaces them; the user's own dimensions carry no tag and are never touched).
+    /// </summary>
+    public (IReadOnlyList<CreatedDimension> Created, IReadOnlyList<FailedString> Failed, int Replaced) Write(Document doc, ViewPlan view,
+        IReadOnlyList<DimensionString> strings, ElementId? dimensionTypeId = null, bool replace = true)
     {
         var created = new List<CreatedDimension>();
         var failed = new List<FailedString>();
-        if (strings.Count == 0)
+        IReadOnlyList<ElementId> earlier = replace ? ToolMarkStore.FindTagged(doc, view) : Array.Empty<ElementId>();
+        if (strings.Count == 0 && earlier.Count == 0)
         {
-            return (created, failed);
+            return (created, failed, 0);
         }
 
         DimensionType? type = dimensionTypeId is null ? null : doc.GetElement(dimensionTypeId) as DimensionType;
@@ -36,6 +41,7 @@ public sealed class RevitDimensionWriter
 
         using var group = new TransactionGroup(doc, UndoName);
         group.Start();
+        int replaced = earlier.Count == 0 ? 0 : Delete(doc, earlier, "Remove earlier Smart Auto-Dimensions");
         foreach (DimensionString planned in strings)
         {
             var (dimension, problem) = TryCreate(doc, view, planned, type, z);
@@ -61,7 +67,7 @@ public sealed class RevitDimensionWriter
             }
         }
 
-        if (created.Count == 0)
+        if (created.Count == 0 && replaced == 0)
         {
             group.RollBack(); // nothing to undo: leave no empty undo step
         }
@@ -70,7 +76,23 @@ public sealed class RevitDimensionWriter
             group.Assimilate();
         }
 
-        return (created, failed);
+        return (created, failed, replaced);
+    }
+
+    /// <summary>"Remove tool dimensions" (F8): deletes the tool's tagged dimensions in the view, as one undo step.</summary>
+    public int RemoveToolDimensions(Document doc, View view)
+    {
+        IReadOnlyList<ElementId> tagged = ToolMarkStore.FindTagged(doc, view);
+        return tagged.Count == 0 ? 0 : Delete(doc, tagged, "Remove Smart Auto-Dimensions");
+    }
+
+    private static int Delete(Document doc, IReadOnlyList<ElementId> ids, string name)
+    {
+        using var transaction = new Transaction(doc, name);
+        transaction.Start();
+        int deleted = doc.Delete(ids.ToList()).Count(id => ids.Contains(id));
+        transaction.Commit();
+        return deleted;
     }
 
     /// <summary>One string in its own transaction: the created dimension, or Revit's reason for refusing it.</summary>
@@ -96,6 +118,7 @@ public sealed class RevitDimensionWriter
             Dimension dimension = type is null
                 ? doc.Create.NewDimension(view, line, references)
                 : doc.Create.NewDimension(view, line, references, type);
+            ToolMarkStore.Tag(dimension);
             ElementId id = dimension.Id;
             return transaction.Commit() == TransactionStatus.Committed && doc.GetElement(id) is Dimension kept
                 ? (new CreatedDimension(planned.Label, id.Value, planned.Segments, Measured(kept)), null)

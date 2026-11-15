@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Selection;
 using SmartAutoDimensioner.Models;
 using TroyBimTools.Common;
 
@@ -11,35 +12,112 @@ public sealed class RevitGateway : IRevitGateway
     private readonly RevitRequestHandler _requests;
     private readonly RevitViewReader _reader;
     private readonly RevitDimensionWriter _writer;
+    private readonly DimensionPreviewServer _preview;
 
-    public RevitGateway(RevitRequestHandler requests, RevitViewReader reader, RevitDimensionWriter writer)
+    public RevitGateway(RevitRequestHandler requests, RevitViewReader reader, RevitDimensionWriter writer, DimensionPreviewServer preview)
     {
         _requests = requests;
         _reader = reader;
         _writer = writer;
+        _preview = preview;
     }
+
+    /// <summary>The preview server (the in-Revit checks read what it draws).</summary>
+    public DimensionPreviewServer Preview => _preview;
 
     public Task<ViewSummary> ReadActiveViewAsync() => _requests.Enqueue(app =>
         app.ActiveUIDocument?.Document is { } doc ? _reader.Summarize(doc, app.ActiveUIDocument.ActiveView) : ViewSummary.NoModel);
 
-    public Task<RunReport> RunAsync(DimensionTargets targets, double offsetPaperMm) => _requests.Enqueue(app =>
+    public Task<IReadOnlyList<DimensionTypeChoice>> ReadDimensionTypesAsync() => _requests.Enqueue(app =>
+        app.ActiveUIDocument?.Document is { } doc ? DimensionTypes(doc) : (IReadOnlyList<DimensionTypeChoice>)Array.Empty<DimensionTypeChoice>());
+
+    public Task<RunReport> RunAsync(RunRequest request) => _requests.Enqueue(app =>
+    {
+        var (doc, plan) = ActivePlan(app);
+        ClearPreview(app);
+        return Run(doc, plan, request);
+    });
+
+    public Task<int> PreviewAsync(RunRequest request) => _requests.Enqueue(app =>
+    {
+        var (doc, plan) = ActivePlan(app);
+        PlanSnapshot snapshot = _reader.ReadPlan(doc, plan);
+        PlanResult planned = StringPlanner.Plan(snapshot, request.Targets, new DimensionOptions(request.OffsetPaperMm, snapshot.Scale), request.Picked);
+        _preview.Show(doc, plan, PreviewGeometry.Lines(planned.Strings, snapshot.Scale));
+        app.ActiveUIDocument.RefreshActiveView();
+        return planned.Strings.Count;
+    });
+
+    public Task ClearPreviewAsync() => _requests.Enqueue(app =>
+    {
+        ClearPreview(app);
+        return true;
+    });
+
+    public Task<IReadOnlyList<long>> PickAsync() => _requests.Enqueue(app =>
+    {
+        ActivePlan(app);
+        try
+        {
+            IList<Reference> picked = app.ActiveUIDocument.Selection.PickObjects(ObjectType.Element, new TargetSelectionFilter(),
+                "Pick grids, walls, columns, doors or windows, then click Finish (Esc cancels)");
+            return (IReadOnlyList<long>)picked.Select(r => r.ElementId.Value).Distinct().ToList();
+        }
+        catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+        {
+            return Array.Empty<long>();
+        }
+    });
+
+    public Task<int> RemoveToolDimensionsAsync() => _requests.Enqueue(app =>
     {
         Document doc = app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");
-        View active = app.ActiveUIDocument.ActiveView;
-        if (active is not ViewPlan plan || !ViewSummary.IsPlanType(plan.ViewType.ToString()))
-        {
-            throw new InvalidOperationException($"{active.Name} is not a plan. Open a floor, ceiling or structural plan.");
-        }
-
-        return Run(doc, plan, targets, offsetPaperMm);
+        return _writer.RemoveToolDimensions(doc, app.ActiveUIDocument.ActiveView);
     });
 
     /// <summary>Read, plan and write in one API context (also used by the in-Revit checks on a view that isn't active).</summary>
-    public RunReport Run(Document doc, ViewPlan plan, DimensionTargets targets, double offsetPaperMm)
+    public RunReport Run(Document doc, ViewPlan plan, RunRequest request)
     {
         PlanSnapshot snapshot = _reader.ReadPlan(doc, plan);
-        PlanResult planned = StringPlanner.Plan(snapshot, targets, new DimensionOptions(offsetPaperMm, snapshot.Scale));
-        var (created, failed) = _writer.Write(doc, plan, planned.Strings);
-        return new RunReport(created, failed, planned.Skipped);
+        PlanResult planned = StringPlanner.Plan(snapshot, request.Targets, new DimensionOptions(request.OffsetPaperMm, snapshot.Scale), request.Picked);
+        ElementId? type = request.DimensionTypeId is { } id ? new ElementId(id) : null;
+        bool replace = request.Picked is null || request.Picked.Count == 0; // pick mode adds to what is there
+        var (created, failed, replaced) = _writer.Write(doc, plan, planned.Strings, type, replace);
+        return new RunReport(created, failed, planned.Skipped, replaced);
+    }
+
+    public RunReport Run(Document doc, ViewPlan plan, DimensionTargets targets, double offsetPaperMm) =>
+        Run(doc, plan, new RunRequest(targets, offsetPaperMm));
+
+    /// <summary>Linear dimension types by name, the project's default marked; Revit's unnamed internal types are left out.</summary>
+    public static IReadOnlyList<DimensionTypeChoice> DimensionTypes(Document doc)
+    {
+        ElementId defaultId = doc.GetDefaultElementTypeId(ElementTypeGroup.LinearDimensionType);
+        return new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>()
+            .Where(t => t.StyleType == DimensionStyleType.Linear && !string.IsNullOrWhiteSpace(t.Name))
+            .Select(t => new DimensionTypeChoice(t.Id.Value, t.Name, t.Id == defaultId))
+            .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>"Remove tool dimensions" in any view (the in-Revit checks use it on the test model, which isn't active).</summary>
+    public int RemoveToolDimensions(Document doc, View view) => _writer.RemoveToolDimensions(doc, view);
+
+    private void ClearPreview(UIApplication app)
+    {
+        if (_preview.LineCount > 0)
+        {
+            _preview.Clear();
+            app.ActiveUIDocument?.RefreshActiveView();
+        }
+    }
+
+    private static (Document Doc, ViewPlan Plan) ActivePlan(UIApplication app)
+    {
+        Document doc = app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");
+        View active = app.ActiveUIDocument.ActiveView;
+        return active is ViewPlan plan && ViewSummary.IsPlanType(plan.ViewType.ToString())
+            ? (doc, plan)
+            : throw new InvalidOperationException($"{active.Name} is not a plan. Open a floor, ceiling or structural plan.");
     }
 }
