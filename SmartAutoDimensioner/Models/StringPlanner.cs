@@ -134,53 +134,74 @@ public static class StringPlanner
     }
 
     /// <summary>
-    /// The strings for a set of centerlines: grouped by direction (a direction and its reverse are one); in
-    /// each group the centerlines are sorted across the direction, those on the same line merged (a grid is
-    /// kept over a wall, a wall over a column, and so on); three or more positions give a center-to-center
-    /// string, two or more an overall string. The strings run beside the elements, the center-to-center one
-    /// nearer: above lines that run up and down, left of lines that run across. With only grids they sit
-    /// inside the grids' ends, clear of the bubbles.
+    /// The strings for a set of centerlines: grouped by direction (a direction and its reverse are one), each
+    /// group split into rows (<see cref="Rows"/>); in each row the centerlines are sorted across the direction,
+    /// those on the same line merged (a grid is kept over a wall, a wall over a column, and so on); three or
+    /// more positions give a center-to-center string, two or more an overall string. The last row on the
+    /// strings' side (above lines that run up and down, left of lines that run across) has them beside its
+    /// elements, outside the layout; inner rows across their own elements; the center-to-center one nearer.
+    /// With only grids they sit inside the grids' ends, clear of the bubbles.
     /// </summary>
     public static PlanResult PlanLines(IReadOnlyList<CenterLine> lines, DimensionOptions options, IReadOnlyList<SkippedItem> skippedBefore)
     {
         var strings = new List<DimensionString>();
         var used = new HashSet<long>();
+        var emitted = new HashSet<string>();
         foreach (var (angle, group) in GroupByDirection(lines, l => l.Direction, options.AngleToleranceDegrees))
         {
             Pt2 d = DirectionOf(angle);
             Pt2 across = Across(d);
             Pt2 side = angle >= 45 ? d : Scale(d, -1);
-
-            var positions = Cluster(group.Select(l => (Dot(l.Point, across), l)), options.MergeToleranceMm)
-                .Select(c => c.OrderBy(x => x.Item.Rank).First())
-                .ToList();
-            if (positions.Count < 2)
+            IReadOnlyList<Row> rows = Rows(group, d, options);
+            // outermost row first, so a string that several rows give stays outside the layout
+            foreach (Row row in rows.OrderByDescending(r => r.At * Dot(d, side)))
             {
-                continue;
-            }
+                var positions = Cluster(row.Members.Select(l => (Dot(l.Point, across), l)), options.MergeToleranceMm)
+                    .Select(c => c.OrderBy(x => x.Item.Rank).First())
+                    .ToList();
+                if (positions.Count < 2)
+                {
+                    continue;
+                }
 
-            double nearAt, farAt;
-            var others = group.Where(l => !l.IsGrid).ToList();
-            if (others.Count > 0)
-            {
-                double edge = others.SelectMany(l => l.Extent).Max(p => Dot(p, side));
-                (nearAt, farAt) = (edge + options.ModelOffset, edge + 2 * options.ModelOffset);
-            }
-            else
-            {
-                double gridEnd = group.Min(l => l.Extent.Max(p => Dot(p, side)));
-                (nearAt, farAt) = (gridEnd - 2 * options.ModelOffset, gridEnd - options.ModelOffset);
-            }
+                double nearAt, farAt;
+                var others = row.Members.Where(l => !l.IsGrid).ToList();
+                bool outermost = row == rows.Where(r => r.Members.Any(l => !l.IsGrid)).MaxBy(r => r.At * Dot(d, side));
+                if (others.Count == 0)
+                {
+                    // only grids: inside the grid ends, clear of the bubbles
+                    double gridEnd = row.Members.Min(l => l.Extent.Max(p => Dot(p, side)));
+                    (nearAt, farAt) = (gridEnd - 2 * options.ModelOffset, gridEnd - options.ModelOffset);
+                }
+                else if (outermost)
+                {
+                    // the last row on the strings' side: beside its elements, outside the layout
+                    double edge = others.SelectMany(l => l.Extent).Max(p => Dot(p, side));
+                    (nearAt, farAt) = (edge + options.ModelOffset, edge + 2 * options.ModelOffset);
+                }
+                else
+                {
+                    // a row inside the layout: across its own elements (the offset from the middle of a band of
+                    // walls, or from a row of columns or openings), so the slider moves it like the others
+                    double at = row.At * Dot(d, side);
+                    (nearAt, farAt) = (at + options.ModelOffset, at + 2 * options.ModelOffset);
+                }
 
-            string name = Describe(angle, group);
-            var refs = positions.Select(p => (p.At, new RefKey(p.Item.Id, p.Item.Kind))).ToList();
-            if (positions.Count > 2)
-            {
-                strings.Add(Make(StringKind.CenterToCenter, name + ": center to center", side, across, nearAt, refs));
-            }
+                string name = Describe(angle, row.Members, rows.Count == 1 ? "" : $", row {IndexOf(rows, row) + 1} of {rows.Count}");
+                var refs = positions.Select(p => (p.At, new RefKey(p.Item.Id, p.Item.Kind))).ToList();
+                // Rows whose elements all sit on the same centerlines (columns on grids) give the same string once
+                if (positions.Count > 2 && emitted.Add(string.Join(",", refs.Select(r => r.Item2))))
+                {
+                    strings.Add(Make(StringKind.CenterToCenter, name + ": center to center", side, across, nearAt, refs));
+                }
 
-            strings.Add(Make(StringKind.Overall, name + ": overall", side, across, positions.Count > 2 ? farAt : nearAt, new[] { refs[0], refs[^1] }));
-            used.UnionWith(group.Select(l => l.Id));
+                if (emitted.Add($"{refs[0].Item2},{refs[^1].Item2}"))
+                {
+                    strings.Add(Make(StringKind.Overall, name + ": overall", side, across, positions.Count > 2 ? farAt : nearAt, new[] { refs[0], refs[^1] }));
+                }
+
+                used.UnionWith(row.Members.Select(l => l.Id));
+            }
         }
 
         var skipped = skippedBefore.ToList();
@@ -196,14 +217,112 @@ public static class StringPlanner
         return new PlanResult(strings, skipped);
     }
 
-    /// <summary>"Vertical centerlines (3 grids, 2 columns)", "Centerlines at 30° (2 grids)".</summary>
-    private static string Describe(double angle, IReadOnlyList<CenterLine> group)
+    /// <summary>
+    /// One row of parallel centerlines: the elements a single dimension line across them cuts at At (a
+    /// position along their direction). IsBand: found between the ends of walls or beams, not at a row of
+    /// columns, doors or windows.
+    /// </summary>
+    public sealed record Row(double At, bool IsBand, IReadOnlyList<CenterLine> Members);
+
+    /// <summary>
+    /// The rows of a group of parallel centerlines (the user's rule, 2026-11-16): slide a dimension line along
+    /// them; each set of elements it cuts is a row, and each row gets its own strings, so a window of the
+    /// first row is never measured to a wall of the second. Walls and beams are cut along their length (not
+    /// at their very ends, where the next row's walls start); columns, doors and windows only where they
+    /// stand (within the row tolerance); grids join every row they reach. A set that another row holds
+    /// entirely is dropped, so a wall that runs through two rows is in both, but no row repeats a smaller one.
+    /// </summary>
+    public static IReadOnlyList<Row> Rows(IReadOnlyList<CenterLine> group, Pt2 d, DimensionOptions options)
+    {
+        double tol = options.MergeToleranceMm;
+        double rowTol = options.RowToleranceMm;
+        (double Lo, double Hi) Span(CenterLine l)
+        {
+            double[] at = l.Extent.Select(p => Dot(p, d)).ToArray();
+            return (at.Min(), at.Max());
+        }
+
+        var grids = group.Where(l => l.IsGrid).ToList();
+        var items = group.Where(l => !l.IsGrid).ToList();
+        if (items.Count == 0)
+        {
+            return grids.Count == 0 ? Array.Empty<Row>() : new[] { new Row(0, false, grids) };
+        }
+
+        var spans = items.Where(l => l.Extent.Count >= 2).Select(l => (Line: l, Span: Span(l))).ToList();
+        var points = items.Where(l => l.Extent.Count < 2).ToList();
+
+        var candidates = new List<(double At, bool IsBand)>();
+        double[] ends = spans.SelectMany(s => new[] { s.Span.Lo, s.Span.Hi }).OrderBy(x => x).ToArray();
+        for (int i = 0; i + 1 < ends.Length; i++)
+        {
+            if (ends[i + 1] - ends[i] > 2 * tol)
+            {
+                candidates.Add(((ends[i] + ends[i + 1]) / 2, true));
+            }
+        }
+
+        foreach (var cluster in Cluster(points.Select(p => (Dot(p.Point, d), p)), rowTol))
+        {
+            candidates.Add((cluster.Average(x => x.At), false));
+        }
+
+        var rows = new List<Row>();
+        foreach (var (at, isBand) in candidates)
+        {
+            var members = spans.Where(s => s.Span.Lo + tol < at && at < s.Span.Hi - tol).Select(s => s.Line)
+                .Concat(points.Where(p => Math.Abs(Dot(p.Point, d) - at) <= rowTol))
+                .ToList();
+            if (members.Count == 0)
+            {
+                continue;
+            }
+
+            members.AddRange(grids.Where(g => Span(g) is var s && s.Lo - rowTol <= at && at <= s.Hi + rowTol));
+            rows.Add(new Row(at, isBand, members));
+        }
+
+        // Drop a row whose elements another row holds too (of two equal rows, the later one)
+        var sets = rows.Select(r => r.Members.Select(m => (m.Id, m.Kind)).ToHashSet()).ToList();
+        var kept = new List<Row>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            bool inAnother = false;
+            for (int j = 0; j < rows.Count && !inAnother; j++)
+            {
+                inAnother = j != i && sets[i].IsSubsetOf(sets[j]) && (sets[j].Count > sets[i].Count || j < i);
+            }
+
+            if (!inAnother)
+            {
+                kept.Add(rows[i]);
+            }
+        }
+
+        return kept.OrderBy(r => r.At).ToList();
+    }
+
+    private static int IndexOf(IReadOnlyList<Row> rows, Row row)
+    {
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (ReferenceEquals(rows[i], row))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>"Vertical centerlines (3 grids, 2 columns)", "Vertical centerlines, row 2 of 3 (2 walls)", "Centerlines at 30° (2 grids)".</summary>
+    private static string Describe(double angle, IReadOnlyList<CenterLine> group, string row = "")
     {
         string direction = Math.Abs(angle - 90) <= 0.5 ? "Vertical centerlines" : angle <= 0.5 || angle >= 179.5 ? "Horizontal centerlines" : $"Centerlines at {angle:0.#}°";
         string what = string.Join(", ", group.GroupBy(l => l.What).OrderBy(g => g.Min(l => l.Rank))
             .Select(g => (Count: g.Select(l => l.Id).Distinct().Count(), g.Key))
             .Select(x => $"{x.Count} {x.Key}{(x.Count == 1 ? "" : "s")}"));
-        return $"{direction} ({what})";
+        return $"{direction}{row} ({what})";
     }
 
     private static DimensionString Make(StringKind kind, string label, Pt2 side, Pt2 across, double at, IReadOnlyList<(double At, RefKey Ref)> refs)

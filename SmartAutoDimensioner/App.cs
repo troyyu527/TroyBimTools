@@ -48,6 +48,8 @@ public class App : IExternalApplication
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private void Compose(UIControlledApplication application)
     {
+        // Revit stopped during a pick last time: put the user's selection colour back (no orange outside Pick)
+        application.ControlledApplication.ApplicationInitialized += (_, _) => PickColor.RestoreAfterCrash();
         Requests = RevitRequestHandler.Create();
         Gateway = new RevitGateway(Requests, new RevitViewReader(), new RevitDimensionWriter(new ReferenceFinder()));
 

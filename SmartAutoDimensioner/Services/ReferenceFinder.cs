@@ -29,51 +29,66 @@ public sealed class ReferenceFinder
     }
 
     /// <summary>
-    /// The wall's centerline: Revit puts the location line in the wall's geometry as a hidden curve with a
-    /// reference when non-visible objects are asked for. The curve that lies on the location line is used.
+    /// The wall's centerline reference. When non-visible objects are asked for, Revit puts hidden curves and
+    /// planes with references in the wall's geometry: a curve on the location line (when that is the wall
+    /// centerline), and planes for its centerline and faces. The hidden curve or vertical plane that lies on
+    /// the wall's true centerline (<see cref="WallCenterline"/>) is used, so a wall whose location line is on
+    /// a face is measured at its center too.
     /// </summary>
     public static Reference? WallCenter(Wall wall, View view)
     {
-        if (wall.Location is not LocationCurve { Curve: Line location })
+        if (WallCenterline.Of(wall) is not { } center)
         {
             return null;
         }
 
         var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view };
-        XYZ d = location.Direction;
-        foreach (Line line in Lines(wall.get_Geometry(options)))
+        XYZ d = center.Direction;
+        XYZ o = center.GetEndPoint(0);
+        Line unbound = Line.CreateUnbound(o, d);
+        double cos = Math.Cos(0.5 * Math.PI / 180);
+        Reference? plane = null;
+        foreach (GeometryObject obj in Objects(wall.get_Geometry(options)))
         {
-            if (line.Reference is null || Math.Abs(line.Direction.DotProduct(d)) < Math.Cos(0.5 * Math.PI / 180))
+            if (obj is Line { Reference: not null } line && Math.Abs(line.Direction.DotProduct(d)) >= cos)
             {
-                continue;
+                XYZ p = line.GetEndPoint(0);
+                if (unbound.Distance(new XYZ(p.X, p.Y, o.Z)) * 304.8 < 1)
+                {
+                    return line.Reference;
+                }
             }
-
-            XYZ p = line.GetEndPoint(0);
-            XYZ flat = new(p.X, p.Y, location.GetEndPoint(0).Z);
-            Line unbound = Line.CreateUnbound(location.GetEndPoint(0), d);
-            if (unbound.Distance(flat) * 304.8 < 1)
+            else if (obj is Solid solid && plane is null)
             {
-                return line.Reference;
+                foreach (Face face in solid.Faces)
+                {
+                    if (face is PlanarFace { Reference: not null } f && Math.Abs(f.FaceNormal.DotProduct(wall.Orientation)) >= cos
+                        && Math.Abs((f.Origin - o).DotProduct(f.FaceNormal)) * 304.8 < 1)
+                    {
+                        plane = f.Reference;
+                        break;
+                    }
+                }
             }
         }
 
-        return null;
+        return plane;
     }
 
-    private static IEnumerable<Line> Lines(GeometryElement? geometry)
+    private static IEnumerable<GeometryObject> Objects(GeometryElement? geometry)
     {
         foreach (GeometryObject obj in geometry ?? Enumerable.Empty<GeometryObject>())
         {
-            if (obj is Line line)
+            if (obj is GeometryInstance instance)
             {
-                yield return line;
-            }
-            else if (obj is GeometryInstance instance)
-            {
-                foreach (Line l in Lines(instance.GetInstanceGeometry()))
+                foreach (GeometryObject inner in Objects(instance.GetInstanceGeometry()))
                 {
-                    yield return l;
+                    yield return inner;
                 }
+            }
+            else
+            {
+                yield return obj;
             }
         }
     }

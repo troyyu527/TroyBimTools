@@ -44,8 +44,9 @@ public sealed class RevitGateway : IRevitGateway
             .ToList();
         try
         {
-            IList<Reference> picked = app.ActiveUIDocument.Selection.PickObjects(ObjectType.Element, filter,
-                "Click the elements to dimension (click a selected one to deselect it), then Finish", preselected);
+            // orange while picking, so the picks can't be mistaken for Revit's own (blue) selection
+            IList<Reference> picked = PickColor.While(() => app.ActiveUIDocument.Selection.PickObjects(ObjectType.Element, filter,
+                "Click the elements to dimension (click a selected one to deselect it), then Finish", preselected));
             return (IReadOnlyList<long>)picked.Select(r => r.ElementId.Value).Distinct().ToList();
         }
         catch (Autodesk.Revit.Exceptions.OperationCanceledException)

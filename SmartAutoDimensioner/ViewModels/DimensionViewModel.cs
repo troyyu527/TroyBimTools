@@ -49,7 +49,7 @@ public partial class DimensionViewModel : ObservableObject
     private bool _doWalls = true;
 
     [ObservableProperty]
-    private bool _doFraming = true;
+    private bool _doFraming; // off by default: beams are close together and crowd the strings (user, 2026-11-16)
 
     /// <summary>The offset from the elements in paper inches (F6), 1/16" to 1" in sixteenths.</summary>
     [ObservableProperty]

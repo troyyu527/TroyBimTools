@@ -42,7 +42,8 @@ public sealed class RevitViewReader
         var walls = new List<WallInfo>();
         foreach (Wall wall in Visible<Wall>(doc, view, BuiltInCategory.OST_Walls))
         {
-            if (wall.Location is LocationCurve { Curve: Line line })
+            // the wall's true centerline, not its location line (which may be on a face)
+            if (wall.Location is LocationCurve { Curve: Line } && WallCenterline.Of(wall) is { } line)
             {
                 walls.Add(new WallInfo(wall.Id.Value, wall.WallType.Name, Pt(line.GetEndPoint(0)), Pt(line.GetEndPoint(1)), Mm(wall.Width)));
             }
