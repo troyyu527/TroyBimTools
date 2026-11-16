@@ -1,7 +1,7 @@
 namespace SmartAutoDimensioner.Models;
 
 /// <summary>
-/// What the user asked Run (or Preview) to do: the ticked targets (F2), the offset in paper mm (F6), the
+/// What the user asked Run to do: the ticked targets (F2), the offset in paper mm (F6; the pane sets it in inches), the
 /// dimension type (F6; null = the project's default) and, in pick mode, the elements picked (F11; null = all visible).
 /// </summary>
 public sealed record RunRequest(DimensionTargets Targets, double OffsetPaperMm, long? DimensionTypeId = null, IReadOnlyCollection<long>? Picked = null);

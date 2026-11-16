@@ -86,6 +86,46 @@ public sealed class RevitDimensionWriter
         return tagged.Count == 0 ? 0 : Delete(doc, tagged, "Remove Smart Auto-Dimensions");
     }
 
+    /// <summary>
+    /// Live offset: moves the tool's dimensions in the view sideways onto the planned strings' lines (as the
+    /// planner places them at the new offset), as one undo step; returns how many moved.
+    /// </summary>
+    public int MoveToolDimensions(Document doc, View view, IReadOnlyList<DimensionString> planned)
+    {
+        var placed = new List<PlacedDimension>();
+        foreach (ElementId id in ToolMarkStore.FindTagged(doc, view))
+        {
+            if (doc.GetElement(id) is Dimension { Curve: Line line } dimension)
+            {
+                var elements = dimension.References.Cast<Reference>().Select(r => r.ElementId.Value).ToList();
+                placed.Add(new PlacedDimension(id.Value, elements, new Pt2(line.Origin.X * MmPerFoot, line.Origin.Y * MmPerFoot),
+                    new Pt2(line.Direction.X, line.Direction.Y)));
+            }
+        }
+
+        IReadOnlyList<(long Id, Pt2 Move)> moves = LiveMove.Moves(placed, planned);
+        if (moves.Count == 0)
+        {
+            return 0;
+        }
+
+        using var transaction = new Transaction(doc, "Move Smart Auto-Dimensions");
+        var failures = new RollBackOnError();
+        FailureHandlingOptions options = transaction.GetFailureHandlingOptions();
+        options.SetFailuresPreprocessor(failures);
+        options.SetClearAfterRollback(true);
+        transaction.SetFailureHandlingOptions(options);
+        transaction.Start();
+        foreach (var (id, move) in moves)
+        {
+            ElementTransformUtils.MoveElement(doc, new ElementId(id), new XYZ(move.X / MmPerFoot, move.Y / MmPerFoot, 0));
+        }
+
+        return transaction.Commit() == TransactionStatus.Committed
+            ? moves.Count
+            : throw new InvalidOperationException(failures.Error ?? "Revit refused the move");
+    }
+
     private static int Delete(Document doc, IReadOnlyList<ElementId> ids, string name)
     {
         using var transaction = new Transaction(doc, name);

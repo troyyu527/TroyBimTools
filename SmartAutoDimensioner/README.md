@@ -27,12 +27,11 @@ the view; **Refresh** reads the active view.
 |------------------|--------------|
 | **Targets** | Doors, windows, structural columns and grids, with how many are visible in the view |
 | **Dimension type** | The project's linear dimension types; starts on the project's default |
-| **Offset** | Distance from the elements in paper millimetres (2–20); the model distance is this × the view scale |
+| **Offset** | Distance from the elements on paper, 1/16" to 1"; the model distance is this × the view scale. **Live:** moving it moves the tool's dimensions already in the view (each move is one Undo) |
 | **Scope: Pick… / All** | Pick grids, walls, columns, doors or windows in the view and click Finish: Run dimensions only those. **All** goes back to every visible target |
-| **Preview: Show / Hide** | Draws the planned strings in the view as temporary graphics; nothing is created. It follows the offset and targets while shown |
 | **Run** | Creates the strings. One Undo removes the whole run. A rerun in the same view replaces the tool's earlier dimensions there (a picked run adds to them) |
 | **Remove tool dimensions** | Deletes the dimensions this tool created in the view; your own dimensions are never touched |
-| **Report** | Each string Revit refused and each element left out, with the reason |
+| **Status line** | What the last action did, e.g. "27 dimensions created, 2 skipped" |
 
 ### What it creates
 

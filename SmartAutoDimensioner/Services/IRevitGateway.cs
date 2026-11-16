@@ -13,18 +13,15 @@ public interface IRevitGateway
 
     /// <summary>
     /// Plans and creates the strings in the active plan view as one undo (F7); replaces the tool's earlier
-    /// dimensions in the view unless elements were picked (F8). Clears the preview.
+    /// dimensions in the view unless elements were picked (F8).
     /// </summary>
     Task<RunReport> RunAsync(RunRequest request);
 
-    /// <summary>Draws the planned strings in the active view without creating anything (F10); returns how many.</summary>
-    Task<int> PreviewAsync(RunRequest request);
-
-    /// <summary>Removes the preview drawing.</summary>
-    Task ClearPreviewAsync();
-
     /// <summary>Lets the user pick grids, walls, columns, doors and windows (F11); empty when cancelled.</summary>
     Task<IReadOnlyList<long>> PickAsync();
+
+    /// <summary>Live offset: moves the tool's dimensions in the active view to the request's offset; returns how many moved.</summary>
+    Task<int> MoveToolDimensionsAsync(RunRequest request);
 
     /// <summary>Deletes the tool's dimensions in the active view (F8); returns how many.</summary>
     Task<int> RemoveToolDimensionsAsync();

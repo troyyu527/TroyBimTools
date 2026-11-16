@@ -12,18 +12,13 @@ public sealed class RevitGateway : IRevitGateway
     private readonly RevitRequestHandler _requests;
     private readonly RevitViewReader _reader;
     private readonly RevitDimensionWriter _writer;
-    private readonly DimensionPreviewServer _preview;
 
-    public RevitGateway(RevitRequestHandler requests, RevitViewReader reader, RevitDimensionWriter writer, DimensionPreviewServer preview)
+    public RevitGateway(RevitRequestHandler requests, RevitViewReader reader, RevitDimensionWriter writer)
     {
         _requests = requests;
         _reader = reader;
         _writer = writer;
-        _preview = preview;
     }
-
-    /// <summary>The preview server (the in-Revit checks read what it draws).</summary>
-    public DimensionPreviewServer Preview => _preview;
 
     public Task<ViewSummary> ReadActiveViewAsync() => _requests.Enqueue(app =>
         app.ActiveUIDocument?.Document is { } doc ? _reader.Summarize(doc, app.ActiveUIDocument.ActiveView) : ViewSummary.NoModel);
@@ -34,24 +29,7 @@ public sealed class RevitGateway : IRevitGateway
     public Task<RunReport> RunAsync(RunRequest request) => _requests.Enqueue(app =>
     {
         var (doc, plan) = ActivePlan(app);
-        ClearPreview(app);
         return Run(doc, plan, request);
-    });
-
-    public Task<int> PreviewAsync(RunRequest request) => _requests.Enqueue(app =>
-    {
-        var (doc, plan) = ActivePlan(app);
-        PlanSnapshot snapshot = _reader.ReadPlan(doc, plan);
-        PlanResult planned = StringPlanner.Plan(snapshot, request.Targets, new DimensionOptions(request.OffsetPaperMm, snapshot.Scale), request.Picked);
-        _preview.Show(doc, plan, PreviewGeometry.Lines(planned.Strings, snapshot.Scale));
-        app.ActiveUIDocument.RefreshActiveView();
-        return planned.Strings.Count;
-    });
-
-    public Task ClearPreviewAsync() => _requests.Enqueue(app =>
-    {
-        ClearPreview(app);
-        return true;
     });
 
     public Task<IReadOnlyList<long>> PickAsync() => _requests.Enqueue(app =>
@@ -74,6 +52,34 @@ public sealed class RevitGateway : IRevitGateway
         Document doc = app.ActiveUIDocument?.Document ?? throw new InvalidOperationException("Open a model first.");
         return _writer.RemoveToolDimensions(doc, app.ActiveUIDocument.ActiveView);
     });
+
+    public Task<int> MoveToolDimensionsAsync(RunRequest request) => _requests.Enqueue(app =>
+    {
+        var (doc, plan) = ActivePlan(app);
+        return MoveToolDimensions(doc, plan, request.OffsetPaperMm, request.Picked);
+    });
+
+    /// <summary>
+    /// Live offset: plans every target at the new offset (plus the picked ones, whose column strings differ)
+    /// and moves the tool's dimensions onto those lines, whatever targets are ticked now.
+    /// </summary>
+    public int MoveToolDimensions(Document doc, ViewPlan plan, double offsetPaperMm, IReadOnlyCollection<long>? picked = null)
+    {
+        if (ToolMarkStore.FindTagged(doc, plan).Count == 0)
+        {
+            return 0;
+        }
+
+        PlanSnapshot snapshot = _reader.ReadPlan(doc, plan);
+        var options = new DimensionOptions(offsetPaperMm, snapshot.Scale);
+        var strings = StringPlanner.Plan(snapshot, new DimensionTargets(), options).Strings.ToList();
+        if (picked is { Count: > 0 })
+        {
+            strings.AddRange(StringPlanner.Plan(snapshot, new DimensionTargets(), options, picked).Strings);
+        }
+
+        return _writer.MoveToolDimensions(doc, plan, strings);
+    }
 
     /// <summary>Read, plan and write in one API context (also used by the in-Revit checks on a view that isn't active).</summary>
     public RunReport Run(Document doc, ViewPlan plan, RunRequest request)
@@ -102,15 +108,6 @@ public sealed class RevitGateway : IRevitGateway
 
     /// <summary>"Remove tool dimensions" in any view (the in-Revit checks use it on the test model, which isn't active).</summary>
     public int RemoveToolDimensions(Document doc, View view) => _writer.RemoveToolDimensions(doc, view);
-
-    private void ClearPreview(UIApplication app)
-    {
-        if (_preview.LineCount > 0)
-        {
-            _preview.Clear();
-            app.ActiveUIDocument?.RefreshActiveView();
-        }
-    }
 
     private static (Document Doc, ViewPlan Plan) ActivePlan(UIApplication app)
     {
