@@ -5,7 +5,7 @@ namespace SmartAutoDimensioner.Services;
 
 /// <summary>
 /// Reads a view for the tool: its kind, scale and the targets visible in it (F1, F2, F9), and a plain
-/// snapshot of a plan's grids, walls, columns, doors and windows in millimetres for the planner.
+/// snapshot of a plan's grids, walls, columns, doors, windows and beams in millimetres for the planner.
 /// </summary>
 public sealed class RevitViewReader
 {
@@ -24,7 +24,8 @@ public sealed class RevitViewReader
 
         return new ViewSummary(view.Name, type, view.Scale,
             Count(BuiltInCategory.OST_Grids), Count(BuiltInCategory.OST_StructuralColumns),
-            Count(BuiltInCategory.OST_Doors), Count(BuiltInCategory.OST_Windows));
+            Count(BuiltInCategory.OST_Doors), Count(BuiltInCategory.OST_Windows),
+            Count(BuiltInCategory.OST_Walls), Count(BuiltInCategory.OST_StructuralFraming));
     }
 
     /// <summary>Everything the planner needs from a plan view, as plain data (positions in mm, model XY).</summary>
@@ -43,9 +44,7 @@ public sealed class RevitViewReader
         {
             if (wall.Location is LocationCurve { Curve: Line line })
             {
-                var (startFace, endFace) = ReferenceFinder.WallEnds(wall, view);
-                walls.Add(new WallInfo(wall.Id.Value, wall.WallType.Name, Pt(line.GetEndPoint(0)), Pt(line.GetEndPoint(1)), Mm(wall.Width),
-                    startFace?.At, endFace?.At));
+                walls.Add(new WallInfo(wall.Id.Value, wall.WallType.Name, Pt(line.GetEndPoint(0)), Pt(line.GetEndPoint(1)), Mm(wall.Width)));
             }
         }
 
@@ -62,6 +61,17 @@ public sealed class RevitViewReader
                 ReferenceCounts(fi)))
             .ToList();
 
+        // Beams: the midpoint and ends of their axis (the location line)
+        var framing = Visible<FamilyInstance>(doc, view, BuiltInCategory.OST_StructuralFraming)
+            .Where(fi => fi.Location is LocationCurve { Curve: Line })
+            .Select(fi =>
+            {
+                var axis = (Line)((LocationCurve)fi.Location).Curve;
+                return new InstanceInfo(fi.Id.Value, fi.Symbol.FamilyName, fi.Symbol.Name, Pt(axis.Evaluate(0.5, true)), Pt(fi.FacingOrientation),
+                    Pt(fi.HandOrientation), null, ReferenceCounts(fi), Pt(axis.GetEndPoint(0)), Pt(axis.GetEndPoint(1)));
+            })
+            .ToList();
+
         return new PlanSnapshot(
             view.Name,
             view.ViewType.ToString(),
@@ -74,7 +84,8 @@ public sealed class RevitViewReader
             walls,
             Instances(BuiltInCategory.OST_StructuralColumns),
             Instances(BuiltInCategory.OST_Doors),
-            Instances(BuiltInCategory.OST_Windows));
+            Instances(BuiltInCategory.OST_Windows),
+            framing);
     }
 
     /// <summary>How many references of each type the instance has (the planner needs CenterLeftRight / CenterFrontBack).</summary>

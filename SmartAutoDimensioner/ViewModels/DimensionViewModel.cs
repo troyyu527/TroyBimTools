@@ -45,6 +45,12 @@ public partial class DimensionViewModel : ObservableObject
     [ObservableProperty]
     private bool _doWindows = true;
 
+    [ObservableProperty]
+    private bool _doWalls = true;
+
+    [ObservableProperty]
+    private bool _doFraming = true;
+
     /// <summary>The offset from the elements in paper inches (F6), 1/16" to 1" in sixteenths.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OffsetText))]
@@ -73,7 +79,7 @@ public partial class DimensionViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RunCommand), nameof(PickCommand), nameof(RemoveCommand))]
     private bool _isBusy;
 
-    public DimensionTargets Targets => new(DoGrids, DoColumns, DoDoors, DoWindows);
+    public DimensionTargets Targets => new(DoGrids, DoColumns, DoDoors, DoWindows, DoWalls, DoFraming);
 
     public RunRequest Request => new(Targets, PaperInches.ToMm(OffsetInches), DimensionType?.Id, Picked.Count == 0 ? null : Picked);
 
@@ -116,9 +122,9 @@ public partial class DimensionViewModel : ObservableObject
     }, "Could not dimension: ");
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    private Task PickAsync() => Busy("Click elements in the view: picked ones turn orange, click again to remove. Esc when done.", async () =>
+    private Task PickAsync() => Busy("Click the elements in the view (click a selected one to deselect it), then Finish.", async () =>
     {
-        Picked = await _revit.PickAsync(Picked);
+        Picked = await _revit.PickAsync(Picked, Targets);
         Status = Picked.Count == 0 ? "Nothing picked: Run dimensions all visible targets." : $"{Scope}. Run dimensions only these.";
     }, "Could not pick: ");
 

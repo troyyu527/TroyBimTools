@@ -1,7 +1,7 @@
 namespace SmartAutoDimensioner.Models;
 
 /// <summary>What the pane shows about the active view: its name, kind and scale, and the targets visible in it.</summary>
-public sealed record ViewSummary(string ViewName, string ViewType, int Scale, int Grids, int Columns, int Doors, int Windows)
+public sealed record ViewSummary(string ViewName, string ViewType, int Scale, int Grids, int Columns, int Doors, int Windows, int Walls = 0, int Framing = 0)
 {
     /// <summary>No model is open.</summary>
     public static readonly ViewSummary NoModel = new("", "", 0, 0, 0, 0, 0);

@@ -11,18 +11,16 @@ public sealed record Box2(double MinX, double MinY, double MaxX, double MaxY);
 /// <summary>A grid as seen in plan: its two ends, or a flag when it is curved (curved grids aren't dimensioned).</summary>
 public sealed record GridInfo(long Id, string Name, Pt2 Start, Pt2 End, bool IsCurved);
 
-/// <summary>
-/// A straight wall's location line and width, and where its end faces are, in mm along the line from Start
-/// (joins move them: an end is extended or trimmed by about half a wall width). Null: no end face to dimension to.
-/// </summary>
-public sealed record WallInfo(long Id, string TypeName, Pt2 Start, Pt2 End, double Width, double? StartAt = null, double? EndAt = null);
+/// <summary>A straight wall's location line (its centerline) and width.</summary>
+public sealed record WallInfo(long Id, string TypeName, Pt2 Start, Pt2 End, double Width);
 
 /// <summary>
-/// A point-placed family instance (column, door, window): its position, facing and hand directions, host
-/// wall, and how many references of each FamilyInstanceReferenceType it has.
+/// A family instance (column, door, window, beam): its position (a beam's midpoint), facing and hand
+/// directions, host wall, how many references of each FamilyInstanceReferenceType it has, and for a beam
+/// the ends of its axis.
 /// </summary>
 public sealed record InstanceInfo(long Id, string Family, string Type, Pt2 Position, Pt2 Facing, Pt2 Hand, long? HostId,
-    IReadOnlyDictionary<string, int> References);
+    IReadOnlyDictionary<string, int> References, Pt2? Start = null, Pt2? End = null);
 
 /// <summary>
 /// Everything the planner needs from one plan view, as plain data in millimetres. Written by the in-Revit
@@ -40,7 +38,8 @@ public sealed record PlanSnapshot(
     IReadOnlyList<WallInfo> Walls,
     IReadOnlyList<InstanceInfo> Columns,
     IReadOnlyList<InstanceInfo> Doors,
-    IReadOnlyList<InstanceInfo> Windows)
+    IReadOnlyList<InstanceInfo> Windows,
+    IReadOnlyList<InstanceInfo>? Framing = null)
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 

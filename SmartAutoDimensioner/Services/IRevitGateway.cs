@@ -18,10 +18,10 @@ public interface IRevitGateway
     Task<RunReport> RunAsync(RunRequest request);
 
     /// <summary>
-    /// Lets the user pick grids, walls, columns, doors and windows (F11), starting from the current picks:
-    /// a click adds an element or removes a picked one, picked ones show orange, Esc ends. Returns the picks.
+    /// Lets the user pick elements of the ticked targets (F11) with Revit's Finish / Cancel, starting from the
+    /// current picks (a click on a selected one deselects it). Cancel returns the current picks unchanged.
     /// </summary>
-    Task<IReadOnlyList<long>> PickAsync(IReadOnlyList<long> current);
+    Task<IReadOnlyList<long>> PickAsync(IReadOnlyList<long> current, DimensionTargets targets);
 
     /// <summary>Live offset: moves the tool's dimensions in the active view to the request's offset; returns how many moved.</summary>
     Task<int> MoveToolDimensionsAsync(RunRequest request);

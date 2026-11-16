@@ -41,7 +41,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                 </Grid.RowDefinitions>
                 <CheckBox Grid.Row="0" Content="Doors" IsChecked="{Binding DoDoors}" />
                 <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Count}" Text="{Binding View.Doors, StringFormat={}{0} in view}" />
@@ -51,6 +51,10 @@
                 <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Count}" Text="{Binding View.Columns, StringFormat={}{0} in view}" />
                 <CheckBox Grid.Row="3" Content="Grids" IsChecked="{Binding DoGrids}" />
                 <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource Count}" Text="{Binding View.Grids, StringFormat={}{0} in view}" />
+                <CheckBox Grid.Row="4" Content="Walls" IsChecked="{Binding DoWalls}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource Count}" Text="{Binding View.Walls, StringFormat={}{0} in view}" />
+                <CheckBox Grid.Row="5" Content="Structural framing" IsChecked="{Binding DoFraming}" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource Count}" Text="{Binding View.Framing, StringFormat={}{0} in view}" />
             </Grid>
 
             <TextBlock Text="Dimension type" Style="{StaticResource Heading}" />
@@ -68,7 +72,7 @@
             <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" Margin="0,0,0,4" />
             <UniformGrid Columns="2">
                 <Button Content="Pick…" Style="{StaticResource SecondaryButton}" Command="{Binding PickCommand}" Margin="0,0,3,0"
-                        ToolTip="Click grids, walls, columns, doors or windows: picked ones turn orange, click one again to remove it, Esc when done. Starts from your current picks." />
+                        ToolTip="Click elements of the ticked targets (click a selected one to deselect it), then Finish in the options bar. Starts from your current picks." />
                 <Button Content="Clear" Style="{StaticResource SecondaryButton}" Command="{Binding ClearPickCommand}" Margin="3,0,0,0"
                         ToolTip="Forget the picks: Run dimensions every visible target again" />
             </UniformGrid>

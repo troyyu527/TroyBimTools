@@ -3,425 +3,225 @@ using static SmartAutoDimensioner.Models.PlanGeometry;
 namespace SmartAutoDimensioner.Models;
 
 /// <summary>
-/// Plans the dimension strings for one plan view from plain facts (pure, no Revit): grid bays and overall
-/// strings on both sides (F3), column rows to their nearest grids (F4), and openings along their walls (F5).
+/// Plans the dimension strings for one plan view from plain facts (pure, no Revit), by one rule (the user's,
+/// 2026-11-15) for a Run on the whole view and for picked elements alike: take the elements' centerlines,
+/// group the parallel ones, and give each group a string from each centerline to the next (center to
+/// center) and one overall string. A Run on the whole view is a pick of every element of the ticked targets.
 /// Every element left out is reported with the reason (F7).
 /// </summary>
 public static class StringPlanner
 {
     /// <summary>
-    /// All strings for the ticked targets. With picked elements (pick mode, F11) only those are dimensioned,
-    /// whatever is ticked (the user chose them): picked columns get strings between themselves and the picked
-    /// grids (PlanPickedColumns); picked grids alone get the grid strings; doors and windows that were picked
-    /// or sit in a picked wall get their wall's string.
+    /// The strings for the ticked targets: every visible element of them, or with picked elements (pick mode,
+    /// F11) only the picked ones (still only of ticked targets).
     /// </summary>
     public static PlanResult Plan(PlanSnapshot snapshot, DimensionTargets targets, DimensionOptions options, IReadOnlyCollection<long>? picked = null)
     {
+        var skipped = new List<SkippedItem>();
+        List<CenterLine> lines = CenterLines(snapshot, targets, options, skipped);
         if (picked is { Count: > 0 })
         {
-            return PlanPicked(snapshot, options, picked.ToHashSet());
+            var pick = picked.ToHashSet();
+            lines = lines.Where(l => pick.Contains(l.Id)).ToList();
+            skipped = skipped.Where(s => pick.Contains(s.ElementId)).ToList();
         }
 
-        PlanResult result = PlanResult.Empty;
-        if (targets.Grids && snapshot.Grids.Count > 0)
-        {
-            result = result.Concat(PlanGrids(snapshot.Grids, options));
-        }
-
-        if (targets.Columns && snapshot.Columns.Count > 0)
-        {
-            result = result.Concat(PlanColumns(snapshot.Columns, snapshot.Grids, options));
-        }
-
-        var openings = (targets.Doors ? snapshot.Doors : Array.Empty<InstanceInfo>())
-            .Concat(targets.Windows ? snapshot.Windows : Array.Empty<InstanceInfo>()).ToList();
-        if (openings.Count > 0)
-        {
-            result = result.Concat(PlanOpenings(snapshot.Walls, openings, options));
-        }
-
-        return result;
+        return PlanLines(lines, options, skipped);
     }
 
-    private static PlanResult PlanPicked(PlanSnapshot snapshot, DimensionOptions options, HashSet<long> pick)
+    /// <summary>One centerline of an element in plan: where it runs, which reference measures it, and the points the strings must clear.</summary>
+    public sealed record CenterLine(long Id, string Name, string What, int Rank, RefKind Kind, Pt2 Point, Pt2 Direction, IReadOnlyList<Pt2> Extent)
     {
-        PlanResult result = PlanResult.Empty;
-        var grids = snapshot.Grids.Where(g => pick.Contains(g.Id)).ToList();
-        var columns = snapshot.Columns.Where(c => pick.Contains(c.Id)).ToList();
-        if (columns.Count > 0)
-        {
-            result = result.Concat(PlanPickedColumns(columns, grids, snapshot.Grids, options));
-        }
-        else if (grids.Count > 0)
-        {
-            result = result.Concat(PlanGrids(grids, options));
-        }
-
-        var openings = snapshot.Doors.Concat(snapshot.Windows)
-            .Where(o => pick.Contains(o.Id) || (o.HostId is { } host && pick.Contains(host))).ToList();
-        if (openings.Count > 0)
-        {
-            result = result.Concat(PlanOpenings(snapshot.Walls, openings, options));
-        }
-
-        return result;
+        public bool IsGrid => Kind == RefKind.Grid;
     }
 
     /// <summary>
-    /// Pick mode with columns (F11, the user's rule 2026-11-15): the picked columns are grouped into rows in each
-    /// grid direction; each row gets one string through its columns' centers and every picked grid of that
-    /// direction (column to column, and column to grid when grids were picked too). A picked grid through a
-    /// picked column is measured by the column. A column that ends up in no string (alone in its rows, no picked grid) is reported.
+    /// The centerlines of the ticked targets: a grid's line; a wall's location line; a column's two center
+    /// planes; a door's or window's center (left/right) plane; a beam's axis (whichever center plane runs along it).
     /// </summary>
-    public static PlanResult PlanPickedColumns(IReadOnlyList<InstanceInfo> columns, IReadOnlyList<GridInfo> pickedGrids,
-        IReadOnlyList<GridInfo> allGrids, DimensionOptions options)
+    public static List<CenterLine> CenterLines(PlanSnapshot snapshot, DimensionTargets targets, DimensionOptions options, List<SkippedItem> skipped)
     {
-        var strings = new List<DimensionString>();
-        var used = new HashSet<long>();
-        var aligned = new HashSet<long>();
-        var pickedIds = pickedGrids.Select(g => g.Id).ToHashSet();
-        List<GridGroup> groups = GroupGrids(allGrids, options, new List<SkippedItem>());
-        if (groups.Count == 0)
+        var lines = new List<CenterLine>();
+        if (targets.Grids)
         {
-            // no grids: measure along the first column's own axes
-            Pt2 hand = Length(columns[0].Hand) > 1e-9 ? Normalize(columns[0].Hand) : new Pt2(1, 0);
-            groups.Add(new GridGroup(Perp(hand), hand, Array.Empty<GridAt>(), 0, 0));
-            groups.Add(new GridGroup(hand, Scale(Perp(hand), -1), Array.Empty<GridAt>(), 0, 0));
-        }
-
-        foreach (GridGroup group in groups)
-        {
-            var gridsHere = group.Grids.Where(g => pickedIds.Contains(g.Grid.Id)).ToList();
-            var candidates = new List<(double Along, (double At, RefKey Ref) Ref)>();
-            foreach (InstanceInfo column in columns)
+            foreach (GridInfo grid in snapshot.Grids)
             {
-                if (PlaneAcross(column, group.Across, options.AngleToleranceDegrees) is not { } kind)
+                Pt2 d = Sub(grid.End, grid.Start);
+                if (grid.IsCurved || Length(d) < options.MergeToleranceMm)
                 {
+                    skipped.Add(new SkippedItem(grid.Id, "Grid " + grid.Name, grid.IsCurved ? "curved grid" : "grid has no length"));
                     continue;
                 }
 
-                aligned.Add(column.Id);
-
-                candidates.Add((Dot(column.Position, group.Direction), (Dot(column.Position, group.Across), new RefKey(column.Id, kind))));
-            }
-
-            foreach (var row in Cluster(candidates, options.RowToleranceMm))
-            {
-                // a picked grid through a picked column is left out, so the string runs column to column and
-                // column to grid as the user picked
-                var columnsHere = row.Select(r => r.Item).ToList();
-                var refs = columnsHere.Concat(gridsHere.Where(g => columnsHere.All(c => Math.Abs(c.At - g.At) > options.MergeToleranceMm))
-                    .Select(g => (g.At, new RefKey(g.Grid.Id, RefKind.Grid)))).ToList();
-                var (kept, _) = SortAndMerge(refs, options.MergeToleranceMm);
-                if (kept.Count < 2 || kept.All(k => k.Item.Kind == RefKind.Grid))
-                {
-                    continue;
-                }
-
-                double rowAlong = row.Average(r => r.At);
-                string what = gridsHere.Count == 0 ? "Picked columns" : "Picked columns and grids";
-                strings.Add(Make(StringKind.ColumnRow, $"{what}, across {Names(group)}, row at {Math.Round(rowAlong)}", group, rowAlong + options.ModelOffset, kept));
-                used.UnionWith(row.Select(r => r.Item.Ref.ElementId));
+                lines.Add(new CenterLine(grid.Id, "Grid " + grid.Name, "grid", 0, RefKind.Grid, Scale(Add(grid.Start, grid.End), 0.5), d, new[] { grid.Start, grid.End }));
             }
         }
 
-        var skipped = columns.Where(c => !used.Contains(c.Id))
-            .Select(c => Skip(c, !aligned.Contains(c.Id) ? "rotated relative to the grids"
-                : "no other picked column or grid in its row (pick another column or a grid)"))
-            .ToList();
-        return new PlanResult(strings, skipped);
-    }
-
-    private static string Names(GridGroup group) => group.Grids.Count == 0 ? "the columns' axis" : group.Names;
-
-    /// <summary>
-    /// F3: per grid direction, a bay string and an overall string near each end of the grids. The strings sit
-    /// inside the grids' common extent: the overall string one offset in from the ends, the bays one more
-    /// offset in. With only two grids the bay string would repeat the overall one, so only the overall is made.
-    /// </summary>
-    public static PlanResult PlanGrids(IReadOnlyList<GridInfo> grids, DimensionOptions options)
-    {
-        var strings = new List<DimensionString>();
-        var skipped = new List<SkippedItem>();
-        foreach (GridGroup group in GroupGrids(grids, options, skipped))
+        if (targets.Walls)
         {
-            if (group.Grids.Count < 2)
+            foreach (WallInfo wall in snapshot.Walls)
             {
-                skipped.AddRange(group.Grids.Select(g => new SkippedItem(g.Grid.Id, "Grid " + g.Grid.Name, "only grid in its direction")));
-                continue;
-            }
-
-            double offset = options.ModelOffset;
-            string names = $"Grids {group.Grids[0].Grid.Name}–{group.Grids[^1].Grid.Name}";
-            foreach (var (side, overallAt, baysAt) in new[]
-                     {
-                         ("start", group.CommonStart + offset, group.CommonStart + 2 * offset),
-                         ("end", group.CommonEnd - offset, group.CommonEnd - 2 * offset),
-                     })
-            {
-                var first = group.Grids[0];
-                var last = group.Grids[^1];
-                strings.Add(Make(StringKind.GridOverall, $"{names}, overall, {side}", group, overallAt,
-                    new[] { (first.At, new RefKey(first.Grid.Id, RefKind.Grid)), (last.At, new RefKey(last.Grid.Id, RefKind.Grid)) }));
-                if (group.Grids.Count > 2)
+                Pt2 d = Sub(wall.End, wall.Start);
+                if (Length(d) >= options.MergeToleranceMm)
                 {
-                    strings.Add(Make(StringKind.GridBays, $"{names}, bays, {side}", group, baysAt,
-                        group.Grids.Select(g => (g.At, new RefKey(g.Grid.Id, RefKind.Grid))).ToList()));
+                    lines.Add(new CenterLine(wall.Id, "Wall " + wall.TypeName, "wall", 1, RefKind.WallCenter, wall.Start, d, new[] { wall.Start, wall.End }));
                 }
             }
         }
 
-        return new PlanResult(strings, skipped);
-    }
-
-    /// <summary>
-    /// F4: columns are grouped into rows across each grid direction. A row with columns off the grid lines
-    /// gets one string through those columns' centers and, for each, the nearest grid on either side.
-    /// Columns that sit on the grid lines have nothing to dimension and are reported as such.
-    /// </summary>
-    public static PlanResult PlanColumns(IReadOnlyList<InstanceInfo> columns, IReadOnlyList<GridInfo> grids, DimensionOptions options)
-    {
-        var strings = new List<DimensionString>();
-        var reasons = columns.ToDictionary(c => c.Id, _ => new List<string>());
-        var used = new HashSet<long>();
-        List<GridGroup> groups = GroupGrids(grids, options, new List<SkippedItem>());
-        if (groups.Count == 0)
+        if (targets.Columns)
         {
-            return new PlanResult(strings, columns.Select(c => Skip(c, "no straight grids in the view")).ToList());
-        }
-
-        foreach (GridGroup group in groups)
-        {
-            Pt2 across = group.Across;
-            var candidates = new List<(double Along, ColumnAt Column)>();
-            foreach (InstanceInfo column in columns)
+            foreach (InstanceInfo column in snapshot.Columns)
             {
-                RefKind? kind = PlaneAcross(column, across, options.AngleToleranceDegrees);
-                if (kind is null)
+                int before = lines.Count;
+                if (Has(column, RefKind.CenterLeftRight) && Length(column.Hand) > 1e-9)
                 {
-                    reasons[column.Id].Add($"rotated relative to {group.Names}");
-                    continue;
+                    lines.Add(Line(column, "column", 2, RefKind.CenterLeftRight, Perp(column.Hand)));
                 }
 
-                double at = Dot(column.Position, across);
-                bool onGrid = group.Grids.Any(g => Math.Abs(g.At - at) <= options.MergeToleranceMm);
-                if (onGrid)
+                if (Has(column, RefKind.CenterFrontBack) && Length(column.Facing) > 1e-9)
                 {
-                    reasons[column.Id].Add("on a grid line");
+                    lines.Add(Line(column, "column", 2, RefKind.CenterFrontBack, Perp(column.Facing)));
                 }
 
-                candidates.Add((Dot(column.Position, group.Direction), new ColumnAt(column, kind.Value, at, onGrid)));
-            }
-
-            foreach (var row in Cluster(candidates, options.RowToleranceMm))
-            {
-                var offGrid = row.Where(r => !r.Item.OnGrid).Select(r => r.Item).ToList();
-                if (offGrid.Count == 0)
+                if (lines.Count == before)
                 {
-                    continue;
+                    skipped.Add(Skip(column, "its family has no center references"));
                 }
-
-                var refs = new List<(double At, RefKey Ref)>();
-                var nearGrids = new HashSet<long>();
-                foreach (ColumnAt c in offGrid)
-                {
-                    refs.Add((c.At, new RefKey(c.Column.Id, c.Kind)));
-                    GridAt? below = group.Grids.Where(g => g.At < c.At).Select(g => (GridAt?)g).LastOrDefault();
-                    GridAt? above = group.Grids.Where(g => g.At > c.At).Select(g => (GridAt?)g).FirstOrDefault();
-                    foreach (GridAt? g in new[] { below, above })
-                    {
-                        if (g is { } grid && nearGrids.Add(grid.Grid.Id))
-                        {
-                            refs.Add((grid.At, new RefKey(grid.Grid.Id, RefKind.Grid)));
-                        }
-                    }
-                }
-
-                var (kept, dropped) = SortAndMerge(refs, options.MergeToleranceMm);
-                foreach (var (item, sameAs) in dropped)
-                {
-                    if (reasons.TryGetValue(item.ElementId, out List<string>? list))
-                    {
-                        list.Add($"same position as element {sameAs.ElementId}");
-                    }
-                }
-
-                if (kept.Count < 2)
-                {
-                    continue;
-                }
-
-                double rowAlong = row.Average(r => r.At);
-                strings.Add(Make(StringKind.ColumnRow, $"Columns to {group.Names}, row at {Math.Round(rowAlong)}",
-                    group, rowAlong + options.ModelOffset, kept));
-                used.UnionWith(kept.Where(k => k.Item.Kind != RefKind.Grid).Select(k => k.Item.ElementId));
             }
         }
 
-        var skipped = columns.Where(c => !used.Contains(c.Id))
-            .Select(c => Skip(c, reasons[c.Id].Contains("on a grid line") ? "on grid lines (nothing to dimension)"
-                : reasons[c.Id].FirstOrDefault() ?? "no grid nearby"))
-            .ToList();
-        return new PlanResult(strings, skipped);
-    }
-
-    /// <summary>
-    /// F5: per straight wall with hosted doors or windows, one string from the wall's start face through each
-    /// opening's center to the wall's end face, on the wall's outer side (away from the middle of all walls),
-    /// half the wall width plus the offset from the location line. An end without a face is left out.
-    /// </summary>
-    public static PlanResult PlanOpenings(IReadOnlyList<WallInfo> walls, IReadOnlyList<InstanceInfo> openings, DimensionOptions options)
-    {
-        var strings = new List<DimensionString>();
-        var skipped = new List<SkippedItem>();
-        var wallsById = walls.ToDictionary(w => w.Id);
-        Pt2 middle = walls.Count == 0 ? new Pt2(0, 0)
-            : new Pt2(walls.Average(w => (w.Start.X + w.End.X) / 2), walls.Average(w => (w.Start.Y + w.End.Y) / 2));
-
-        foreach (var hosted in openings.GroupBy(o => o.HostId))
+        foreach (var (on, openings, what) in new[] { (targets.Doors, snapshot.Doors, "door"), (targets.Windows, snapshot.Windows, "window") })
         {
-            if (hosted.Key is not { } hostId || !wallsById.TryGetValue(hostId, out WallInfo? wall))
+            foreach (InstanceInfo opening in on ? openings : Array.Empty<InstanceInfo>())
             {
-                skipped.AddRange(hosted.Select(o => Skip(o, "host wall is not a straight wall in this view")));
-                continue;
-            }
-
-            double length = Length(Sub(wall.End, wall.Start));
-            if (length < options.MergeToleranceMm)
-            {
-                skipped.AddRange(hosted.Select(o => Skip(o, "host wall has no length")));
-                continue;
-            }
-
-            Pt2 d = Normalize(Sub(wall.End, wall.Start));
-            var refs = new List<(double At, RefKey Ref)>();
-            if (wall.StartAt is { } startAt)
-            {
-                refs.Add((startAt, new RefKey(wall.Id, RefKind.WallStart)));
-            }
-
-            if (wall.EndAt is { } endAt)
-            {
-                refs.Add((endAt, new RefKey(wall.Id, RefKind.WallEnd)));
-            }
-
-            foreach (InstanceInfo opening in hosted)
-            {
-                RefKind? kind = PlaneAcross(opening, d, options.AngleToleranceDegrees);
-                double at = Dot(Sub(opening.Position, wall.Start), d);
-                if (kind is null)
+                if (Has(opening, RefKind.CenterLeftRight) && Length(opening.Hand) > 1e-9)
                 {
-                    skipped.Add(Skip(opening, "not aligned with its wall"));
-                }
-                else if (at < -options.MergeToleranceMm || at > length + options.MergeToleranceMm)
-                {
-                    skipped.Add(Skip(opening, "outside its wall's ends"));
+                    lines.Add(Line(opening, what, 4, RefKind.CenterLeftRight, Perp(opening.Hand)));
                 }
                 else
                 {
-                    refs.Add((at, new RefKey(opening.Id, kind.Value)));
+                    skipped.Add(Skip(opening, "its family has no center (left/right) reference"));
                 }
             }
+        }
 
-            var (kept, dropped) = SortAndMerge(refs, options.MergeToleranceMm);
-            var byId = hosted.ToDictionary(o => o.Id);
-            foreach (var (item, sameAs) in dropped)
+        if (targets.Framing)
+        {
+            foreach (InstanceInfo beam in snapshot.Framing ?? Array.Empty<InstanceInfo>())
             {
-                if (byId.TryGetValue(item.ElementId, out InstanceInfo? o))
+                if (beam.Start is not { } start || beam.End is not { } end || Length(Sub(end, start)) < options.MergeToleranceMm)
                 {
-                    skipped.Add(Skip(o, sameAs.Kind is RefKind.WallStart or RefKind.WallEnd
-                        ? "at the wall's end" : $"same position as element {sameAs.ElementId}"));
+                    skipped.Add(Skip(beam, "not a straight beam in this view"));
+                    continue;
                 }
+
+                Pt2 axis = Sub(end, start);
+                RefKind? kind = Has(beam, RefKind.CenterFrontBack) && IsAcross(beam.Facing, axis, options) ? RefKind.CenterFrontBack
+                    : Has(beam, RefKind.CenterLeftRight) && IsAcross(beam.Hand, axis, options) ? RefKind.CenterLeftRight
+                    : null;
+                if (kind is null)
+                {
+                    skipped.Add(Skip(beam, "its family has no center reference along its axis"));
+                    continue;
+                }
+
+                lines.Add(new CenterLine(beam.Id, $"{beam.Family}: {beam.Type}", "beam", 3, kind.Value, beam.Position, axis, new[] { start, end }));
             }
+        }
 
-            if (kept.Count < 2 || kept.All(k => k.Item.Kind is RefKind.WallStart or RefKind.WallEnd))
+        return lines;
+    }
+
+    /// <summary>
+    /// The strings for a set of centerlines: grouped by direction (a direction and its reverse are one); in
+    /// each group the centerlines are sorted across the direction, those on the same line merged (a grid is
+    /// kept over a wall, a wall over a column, and so on); three or more positions give a center-to-center
+    /// string, two or more an overall string. The strings run beside the elements, the center-to-center one
+    /// nearer: above lines that run up and down, left of lines that run across. With only grids they sit
+    /// inside the grids' ends, clear of the bubbles.
+    /// </summary>
+    public static PlanResult PlanLines(IReadOnlyList<CenterLine> lines, DimensionOptions options, IReadOnlyList<SkippedItem> skippedBefore)
+    {
+        var strings = new List<DimensionString>();
+        var used = new HashSet<long>();
+        foreach (var (angle, group) in GroupByDirection(lines, l => l.Direction, options.AngleToleranceDegrees))
+        {
+            Pt2 d = DirectionOf(angle);
+            Pt2 across = Across(d);
+            Pt2 side = angle >= 45 ? d : Scale(d, -1);
+
+            var positions = Cluster(group.Select(l => (Dot(l.Point, across), l)), options.MergeToleranceMm)
+                .Select(c => c.OrderBy(x => x.Item.Rank).First())
+                .ToList();
+            if (positions.Count < 2)
             {
-                foreach (var k in kept.Where(k => byId.ContainsKey(k.Item.ElementId)))
-                {
-                    skipped.Add(Skip(byId[k.Item.ElementId], "its wall has no end face to dimension to"));
-                }
-
                 continue;
             }
 
-            Pt2 n = Perp(d);
-            Pt2 wallMiddle = Scale(Add(wall.Start, wall.End), 0.5);
-            double side = Dot(Sub(wallMiddle, middle), n) < -1e-6 ? -1 : 1;
-            Pt2 lineOrigin = Add(wall.Start, Scale(n, side * (wall.Width / 2 + options.ModelOffset)));
-            strings.Add(new DimensionString(StringKind.Openings, $"Openings in wall {wall.Id} ({wall.TypeName})",
-                kept.Select(k => k.Item).ToList(),
-                Add(lineOrigin, Scale(d, kept[0].At)), Add(lineOrigin, Scale(d, kept[^1].At)),
-                Segments(kept.Select(k => k.At).ToList())));
+            double nearAt, farAt;
+            var others = group.Where(l => !l.IsGrid).ToList();
+            if (others.Count > 0)
+            {
+                double edge = others.SelectMany(l => l.Extent).Max(p => Dot(p, side));
+                (nearAt, farAt) = (edge + options.ModelOffset, edge + 2 * options.ModelOffset);
+            }
+            else
+            {
+                double gridEnd = group.Min(l => l.Extent.Max(p => Dot(p, side)));
+                (nearAt, farAt) = (gridEnd - 2 * options.ModelOffset, gridEnd - options.ModelOffset);
+            }
+
+            string name = Describe(angle, group);
+            var refs = positions.Select(p => (p.At, new RefKey(p.Item.Id, p.Item.Kind))).ToList();
+            if (positions.Count > 2)
+            {
+                strings.Add(Make(StringKind.CenterToCenter, name + ": center to center", side, across, nearAt, refs));
+            }
+
+            strings.Add(Make(StringKind.Overall, name + ": overall", side, across, positions.Count > 2 ? farAt : nearAt, new[] { refs[0], refs[^1] }));
+            used.UnionWith(group.Select(l => l.Id));
+        }
+
+        var skipped = skippedBefore.ToList();
+        var reported = skipped.Select(s => s.ElementId).ToHashSet();
+        foreach (CenterLine line in lines.Where(l => !used.Contains(l.Id)))
+        {
+            if (reported.Add(line.Id))
+            {
+                skipped.Add(new SkippedItem(line.Id, line.Name, "no other parallel centerline to dimension to"));
+            }
         }
 
         return new PlanResult(strings, skipped);
     }
 
-    /// <summary>
-    /// The instance's center plane that is perpendicular to the measuring direction: CenterLeftRight when the
-    /// hand direction is along it, CenterFrontBack when the facing direction is, otherwise none (rotated).
-    /// </summary>
-    public static RefKind? PlaneAcross(InstanceInfo instance, Pt2 measure, double toleranceDegrees)
+    /// <summary>"Vertical centerlines (3 grids, 2 columns)", "Centerlines at 30° (2 grids)".</summary>
+    private static string Describe(double angle, IReadOnlyList<CenterLine> group)
     {
-        if (Length(instance.Hand) > 1e-9 && IsParallel(instance.Hand, measure, toleranceDegrees))
-        {
-            return RefKind.CenterLeftRight;
-        }
-
-        if (Length(instance.Facing) > 1e-9 && IsParallel(instance.Facing, measure, toleranceDegrees))
-        {
-            return RefKind.CenterFrontBack;
-        }
-
-        return null;
+        string direction = Math.Abs(angle - 90) <= 0.5 ? "Vertical centerlines" : angle <= 0.5 || angle >= 179.5 ? "Horizontal centerlines" : $"Centerlines at {angle:0.#}°";
+        string what = string.Join(", ", group.GroupBy(l => l.What).OrderBy(g => g.Min(l => l.Rank))
+            .Select(g => (Count: g.Select(l => l.Id).Distinct().Count(), g.Key))
+            .Select(x => $"{x.Count} {x.Key}{(x.Count == 1 ? "" : "s")}"));
+        return $"{direction} ({what})";
     }
 
-    /// <summary>A string whose references cross the line at the given coordinates across the group, with the line at "along" the grids.</summary>
-    private static DimensionString Make(StringKind kind, string label, GridGroup group, double along, IReadOnlyList<(double At, RefKey Ref)> refs) =>
-        new(kind, label, refs.Select(r => r.Ref).ToList(), group.Point(along, refs[0].At), group.Point(along, refs[^1].At),
+    private static DimensionString Make(StringKind kind, string label, Pt2 side, Pt2 across, double at, IReadOnlyList<(double At, RefKey Ref)> refs)
+    {
+        Pt2 Point(double a) => Add(Scale(side, at), Scale(across, a));
+        return new DimensionString(kind, label, refs.Select(r => r.Ref).ToList(), Point(refs[0].At), Point(refs[^1].At),
             Segments(refs.Select(r => r.At).ToList()));
-
-    /// <summary>Straight grids grouped by direction, sorted across the direction, with grids on the same line merged.</summary>
-    private static List<GridGroup> GroupGrids(IReadOnlyList<GridInfo> grids, DimensionOptions options, List<SkippedItem> skipped)
-    {
-        var straight = new List<GridInfo>();
-        foreach (GridInfo grid in grids)
-        {
-            if (grid.IsCurved)
-            {
-                skipped.Add(new SkippedItem(grid.Id, "Grid " + grid.Name, "curved grid"));
-            }
-            else if (Length(Sub(grid.End, grid.Start)) < options.MergeToleranceMm)
-            {
-                skipped.Add(new SkippedItem(grid.Id, "Grid " + grid.Name, "grid has no length"));
-            }
-            else
-            {
-                straight.Add(grid);
-            }
-        }
-
-        var groups = new List<GridGroup>();
-        foreach (var (angle, items) in GroupByDirection(straight, g => Sub(g.End, g.Start), options.AngleToleranceDegrees))
-        {
-            Pt2 d = DirectionOf(angle);
-            Pt2 across = Across(d);
-            var (kept, dropped) = SortAndMerge(items.Select(g => (Dot(Scale(Add(g.Start, g.End), 0.5), across), g)), options.MergeToleranceMm);
-            skipped.AddRange(dropped.Select(x => new SkippedItem(x.Item.Id, "Grid " + x.Item.Name, $"on the same line as grid {x.SameAs.Name}")));
-            var sorted = kept.Select(k => new GridAt(k.Item, k.At)).ToList();
-            double commonStart = sorted.Max(g => Math.Min(Dot(g.Grid.Start, d), Dot(g.Grid.End, d)));
-            double commonEnd = sorted.Min(g => Math.Max(Dot(g.Grid.Start, d), Dot(g.Grid.End, d)));
-            groups.Add(new GridGroup(d, across, sorted, commonStart, commonEnd));
-        }
-
-        return groups;
     }
+
+    private static CenterLine Line(InstanceInfo instance, string what, int rank, RefKind kind, Pt2 direction) =>
+        new(instance.Id, $"{instance.Family}: {instance.Type}", what, rank, kind, instance.Position, direction, new[] { instance.Position });
+
+    private static bool Has(InstanceInfo instance, RefKind kind) => instance.References.TryGetValue(kind.ToString(), out int n) && n > 0;
+
+    private static bool IsAcross(Pt2 normal, Pt2 axis, DimensionOptions options) =>
+        Length(normal) > 1e-9 && IsParallel(Perp(normal), axis, options.AngleToleranceDegrees);
 
     private static SkippedItem Skip(InstanceInfo instance, string reason) => new(instance.Id, $"{instance.Family}: {instance.Type}", reason);
-
-    private readonly record struct GridAt(GridInfo Grid, double At);
-
-    private readonly record struct ColumnAt(InstanceInfo Column, RefKind Kind, double At, bool OnGrid);
 
     /// <summary>
     /// The measuring direction across lines of direction d: perpendicular to d and pointing right (or up for
@@ -431,13 +231,5 @@ public static class StringPlanner
     {
         Pt2 across = Perp(d);
         return across.X < -1e-9 || (Math.Abs(across.X) <= 1e-9 && across.Y < 0) ? Scale(across, -1) : across;
-    }
-
-    /// <summary>Parallel grids: their direction, the measuring direction across them, the grids sorted across it, and the stretch along d that all of them cover.</summary>
-    private sealed record GridGroup(Pt2 Direction, Pt2 Across, IReadOnlyList<GridAt> Grids, double CommonStart, double CommonEnd)
-    {
-        public Pt2 Point(double along, double across) => Add(Scale(Direction, along), Scale(Across, across));
-
-        public string Names => Grids.Count == 1 ? $"grid {Grids[0].Grid.Name}" : $"grids {Grids[0].Grid.Name}–{Grids[^1].Grid.Name}";
     }
 }

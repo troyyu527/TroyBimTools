@@ -18,12 +18,21 @@ public static class PickRules
     /// <summary>The BuiltInCategory names of the elements the user may pick: grids, walls, structural columns, doors, windows.</summary>
     public static readonly IReadOnlySet<string> Categories = new HashSet<string>(StringComparer.Ordinal)
     {
-        "OST_Grids", "OST_Walls", "OST_StructuralColumns", "OST_Doors", "OST_Windows",
+        "OST_Grids", "OST_Walls", "OST_StructuralColumns", "OST_Doors", "OST_Windows", "OST_StructuralFraming",
     };
 
     public static bool IsTarget(string builtInCategory) => Categories.Contains(builtInCategory);
 
-    /// <summary>A click in pick mode: adds the element, or removes it when it was already picked.</summary>
-    public static IReadOnlyList<long> Toggle(IReadOnlyList<long> picked, long id) =>
-        picked.Contains(id) ? picked.Where(p => p != id).ToList() : picked.Append(id).ToList();
+    /// <summary>Whether an element of this category may be picked with these targets ticked (an unticked target can't be picked).</summary>
+    public static bool IsTarget(string builtInCategory, DimensionTargets targets) => builtInCategory switch
+    {
+        "OST_Grids" => targets.Grids,
+        "OST_Walls" => targets.Walls,
+        "OST_StructuralColumns" => targets.Columns,
+        "OST_Doors" => targets.Doors,
+        "OST_Windows" => targets.Windows,
+        "OST_StructuralFraming" => targets.Framing,
+        _ => false,
+    };
+
 }

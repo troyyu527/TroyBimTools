@@ -5,7 +5,7 @@ namespace SmartAutoDimensioner.Services;
 
 /// <summary>
 /// Turns the planner's references (element id + kind) into Revit references: a grid itself, a family
-/// instance's center plane (proven in Step 1, S1-5), or a wall's end face from its geometry (Step 5).
+/// instance's center plane (proven in Step 1, S1-5), or a wall's centerline from its geometry.
 /// </summary>
 public sealed class ReferenceFinder
 {
@@ -23,73 +23,60 @@ public sealed class ReferenceFinder
             RefKind.Grid when element is Grid grid => (new Reference(grid), null),
             RefKind.CenterLeftRight when element is FamilyInstance fi => Center(fi, FamilyInstanceReferenceType.CenterLeftRight),
             RefKind.CenterFrontBack when element is FamilyInstance fi => Center(fi, FamilyInstanceReferenceType.CenterFrontBack),
-            RefKind.WallStart when element is Wall wall => End(WallEnds(wall, view).Start, "start"),
-            RefKind.WallEnd when element is Wall wall => End(WallEnds(wall, view).End, "end"),
+            RefKind.WallCenter when element is Wall wall => WallCenter(wall, view) is { } r ? (r, null) : (null, "the wall has no centerline reference"),
             _ => (null, $"element {key.ElementId} is not a {key.Kind} reference"),
         };
     }
 
-    /// <summary>A wall end face: its reference and its position in mm along the location line from its start.</summary>
-    public readonly record struct WallEnd(Reference Reference, double At);
-
     /// <summary>
-    /// The wall's end faces as seen in the view: of the planar faces whose normal runs along the wall, the one
-    /// furthest back facing backwards is the start face, the one furthest forward facing forwards the end face.
-    /// (Opening jambs also face along the wall, but always lie between the two.) A mitered end has no such face.
+    /// The wall's centerline: Revit puts the location line in the wall's geometry as a hidden curve with a
+    /// reference when non-visible objects are asked for. The curve that lies on the location line is used.
     /// </summary>
-    public static (WallEnd? Start, WallEnd? End) WallEnds(Wall wall, View view)
+    public static Reference? WallCenter(Wall wall, View view)
     {
-        if (wall.Location is not LocationCurve { Curve: Line line })
+        if (wall.Location is not LocationCurve { Curve: Line location })
         {
-            return (null, null);
+            return null;
         }
 
-        XYZ start = line.GetEndPoint(0);
-        XYZ d = line.Direction.Normalize();
-        WallEnd? first = null, last = null;
-        var options = new Options { ComputeReferences = true, View = view };
-        foreach (PlanarFace face in Solids(wall.get_Geometry(options)).SelectMany(s => s.Faces.OfType<PlanarFace>()))
+        var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view };
+        XYZ d = location.Direction;
+        foreach (Line line in Lines(wall.get_Geometry(options)))
         {
-            double along = face.FaceNormal.DotProduct(d);
-            if (face.Reference is null || Math.Abs(along) < Math.Cos(0.5 * Math.PI / 180))
+            if (line.Reference is null || Math.Abs(line.Direction.DotProduct(d)) < Math.Cos(0.5 * Math.PI / 180))
             {
                 continue;
             }
 
-            double at = (face.Origin - start).DotProduct(d) * 304.8;
-            if (along < 0 && (first is null || at < first.Value.At))
+            XYZ p = line.GetEndPoint(0);
+            XYZ flat = new(p.X, p.Y, location.GetEndPoint(0).Z);
+            Line unbound = Line.CreateUnbound(location.GetEndPoint(0), d);
+            if (unbound.Distance(flat) * 304.8 < 1)
             {
-                first = new WallEnd(face.Reference, Math.Round(at, 3));
-            }
-            else if (along > 0 && (last is null || at > last.Value.At))
-            {
-                last = new WallEnd(face.Reference, Math.Round(at, 3));
+                return line.Reference;
             }
         }
 
-        return (first, last);
+        return null;
     }
 
-    private static IEnumerable<Solid> Solids(GeometryElement? geometry)
+    private static IEnumerable<Line> Lines(GeometryElement? geometry)
     {
         foreach (GeometryObject obj in geometry ?? Enumerable.Empty<GeometryObject>())
         {
-            if (obj is Solid { Volume: > 0 } solid)
+            if (obj is Line line)
             {
-                yield return solid;
+                yield return line;
             }
             else if (obj is GeometryInstance instance)
             {
-                foreach (Solid s in Solids(instance.GetInstanceGeometry()))
+                foreach (Line l in Lines(instance.GetInstanceGeometry()))
                 {
-                    yield return s;
+                    yield return l;
                 }
             }
         }
     }
-
-    private static (Reference?, string?) End(WallEnd? end, string which) =>
-        end is { } e ? (e.Reference, null) : (null, $"the wall has no {which} face");
 
     private static (Reference?, string?) Center(FamilyInstance instance, FamilyInstanceReferenceType type) =>
         instance.GetReferences(type).FirstOrDefault() is { } reference

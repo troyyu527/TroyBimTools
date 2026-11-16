@@ -1,6 +1,6 @@
 namespace SmartAutoDimensioner.Models;
 
-/// <summary>The kinds of reference the writer turns into a Revit Reference.</summary>
+/// <summary>The kinds of reference the writer turns into a Revit Reference: an element's centerline.</summary>
 public enum RefKind
 {
     /// <summary>The grid itself (new Reference(grid)).</summary>
@@ -12,11 +12,8 @@ public enum RefKind
     /// <summary>A family instance's CenterFrontBack plane (its normal is the instance's facing direction).</summary>
     CenterFrontBack,
 
-    /// <summary>The end face at a wall's location-line start.</summary>
-    WallStart,
-
-    /// <summary>The end face at a wall's location-line end.</summary>
-    WallEnd,
+    /// <summary>A wall's centerline (its location line), from the wall's geometry.</summary>
+    WallCenter,
 }
 
 /// <summary>One reference of a dimension string: the element and which of its references to use.</summary>
@@ -25,13 +22,14 @@ public readonly record struct RefKey(long ElementId, RefKind Kind)
     public override string ToString() => $"{ElementId}:{Kind}";
 }
 
-/// <summary>The kinds of string the planner makes (F3–F5).</summary>
+/// <summary>The two strings made for each set of parallel centerlines.</summary>
 public enum StringKind
 {
-    GridBays,
-    GridOverall,
-    ColumnRow,
-    Openings,
+    /// <summary>Each centerline to the next.</summary>
+    CenterToCenter,
+
+    /// <summary>The first centerline to the last.</summary>
+    Overall,
 }
 
 /// <summary>
@@ -71,27 +69,14 @@ public sealed record DimensionString(StringKind Kind, string Label, IReadOnlyLis
     }
 
     /// <summary>
-    /// What to try when Revit refuses an openings string: without the wall's start face, without its end face,
-    /// then without both. Other strings have no fallback.
+    /// What to try when Revit refuses a string: the same string without the wall centerlines (the least
+    /// certain references); the fallback's name says what it left out.
     /// </summary>
     public IEnumerable<DimensionString> Fallbacks()
     {
-        if (Kind != StringKind.Openings)
+        if (Without(r => r.Kind == RefKind.WallCenter, ", without wall centerlines") is { } noWalls)
         {
-            yield break;
-        }
-
-        foreach (var (drop, suffix) in new (Func<RefKey, bool>, string)[]
-                 {
-                     (r => r.Kind == RefKind.WallStart, ", without the wall's start face"),
-                     (r => r.Kind == RefKind.WallEnd, ", without the wall's end face"),
-                     (r => r.Kind is RefKind.WallStart or RefKind.WallEnd, ", without the wall's end faces"),
-                 })
-        {
-            if (Without(drop, suffix) is { } fallback)
-            {
-                yield return fallback;
-            }
+            yield return noWalls;
         }
     }
 }

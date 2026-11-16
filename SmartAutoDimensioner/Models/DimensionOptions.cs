@@ -1,7 +1,7 @@
 namespace SmartAutoDimensioner.Models;
 
-/// <summary>Which targets the user ticked (F2).</summary>
-public sealed record DimensionTargets(bool Grids = true, bool Columns = true, bool Doors = true, bool Windows = true);
+/// <summary>Which targets the user ticked (F2). They limit both a Run on the whole view and what Pick can select.</summary>
+public sealed record DimensionTargets(bool Grids = true, bool Columns = true, bool Doors = true, bool Windows = true, bool Walls = true, bool Framing = true);
 
 /// <summary>
 /// The planner's settings: the user's offset in paper millimetres (F6) and the view scale that turns it into
