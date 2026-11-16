@@ -22,4 +22,8 @@ public static class PickRules
     };
 
     public static bool IsTarget(string builtInCategory) => Categories.Contains(builtInCategory);
+
+    /// <summary>A click in pick mode: adds the element, or removes it when it was already picked.</summary>
+    public static IReadOnlyList<long> Toggle(IReadOnlyList<long> picked, long id) =>
+        picked.Contains(id) ? picked.Where(p => p != id).ToList() : picked.Append(id).ToList();
 }

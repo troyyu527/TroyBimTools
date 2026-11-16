@@ -10,32 +10,31 @@ namespace SmartAutoDimensioner.Models;
 public static class StringPlanner
 {
     /// <summary>
-    /// All strings for the ticked targets. With picked elements (pick mode, F11) only those are dimensioned:
-    /// the picked grids; the picked columns (to any grid); the doors and windows that were picked or sit in a
-    /// picked wall.
+    /// All strings for the ticked targets. With picked elements (pick mode, F11) only those are dimensioned,
+    /// whatever is ticked (the user chose them): picked columns get strings between themselves and the picked
+    /// grids (PlanPickedColumns); picked grids alone get the grid strings; doors and windows that were picked
+    /// or sit in a picked wall get their wall's string.
     /// </summary>
     public static PlanResult Plan(PlanSnapshot snapshot, DimensionTargets targets, DimensionOptions options, IReadOnlyCollection<long>? picked = null)
     {
-        bool all = picked is null || picked.Count == 0;
-        var pick = all ? new HashSet<long>() : picked!.ToHashSet();
-        bool Picked(long id) => all || pick.Contains(id);
-        bool OpeningPicked(InstanceInfo o) => all || pick.Contains(o.Id) || (o.HostId is { } host && pick.Contains(host));
-
-        PlanResult result = PlanResult.Empty;
-        var grids = snapshot.Grids.Where(g => Picked(g.Id)).ToList();
-        if (targets.Grids && grids.Count > 0)
+        if (picked is { Count: > 0 })
         {
-            result = result.Concat(PlanGrids(grids, options));
+            return PlanPicked(snapshot, options, picked.ToHashSet());
         }
 
-        var columns = snapshot.Columns.Where(c => Picked(c.Id)).ToList();
-        if (targets.Columns && columns.Count > 0)
+        PlanResult result = PlanResult.Empty;
+        if (targets.Grids && snapshot.Grids.Count > 0)
         {
-            result = result.Concat(PlanColumns(columns, snapshot.Grids, options));
+            result = result.Concat(PlanGrids(snapshot.Grids, options));
+        }
+
+        if (targets.Columns && snapshot.Columns.Count > 0)
+        {
+            result = result.Concat(PlanColumns(snapshot.Columns, snapshot.Grids, options));
         }
 
         var openings = (targets.Doors ? snapshot.Doors : Array.Empty<InstanceInfo>())
-            .Concat(targets.Windows ? snapshot.Windows : Array.Empty<InstanceInfo>()).Where(OpeningPicked).ToList();
+            .Concat(targets.Windows ? snapshot.Windows : Array.Empty<InstanceInfo>()).ToList();
         if (openings.Count > 0)
         {
             result = result.Concat(PlanOpenings(snapshot.Walls, openings, options));
@@ -43,6 +42,97 @@ public static class StringPlanner
 
         return result;
     }
+
+    private static PlanResult PlanPicked(PlanSnapshot snapshot, DimensionOptions options, HashSet<long> pick)
+    {
+        PlanResult result = PlanResult.Empty;
+        var grids = snapshot.Grids.Where(g => pick.Contains(g.Id)).ToList();
+        var columns = snapshot.Columns.Where(c => pick.Contains(c.Id)).ToList();
+        if (columns.Count > 0)
+        {
+            result = result.Concat(PlanPickedColumns(columns, grids, snapshot.Grids, options));
+        }
+        else if (grids.Count > 0)
+        {
+            result = result.Concat(PlanGrids(grids, options));
+        }
+
+        var openings = snapshot.Doors.Concat(snapshot.Windows)
+            .Where(o => pick.Contains(o.Id) || (o.HostId is { } host && pick.Contains(host))).ToList();
+        if (openings.Count > 0)
+        {
+            result = result.Concat(PlanOpenings(snapshot.Walls, openings, options));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Pick mode with columns (F11, the user's rule 2026-11-15): the picked columns are grouped into rows in each
+    /// grid direction; each row gets one string through its columns' centers and every picked grid of that
+    /// direction (column to column, and column to grid when grids were picked too). A picked grid through a
+    /// picked column is measured by the column. A column that ends up in no string (alone in its rows, no picked grid) is reported.
+    /// </summary>
+    public static PlanResult PlanPickedColumns(IReadOnlyList<InstanceInfo> columns, IReadOnlyList<GridInfo> pickedGrids,
+        IReadOnlyList<GridInfo> allGrids, DimensionOptions options)
+    {
+        var strings = new List<DimensionString>();
+        var used = new HashSet<long>();
+        var aligned = new HashSet<long>();
+        var pickedIds = pickedGrids.Select(g => g.Id).ToHashSet();
+        List<GridGroup> groups = GroupGrids(allGrids, options, new List<SkippedItem>());
+        if (groups.Count == 0)
+        {
+            // no grids: measure along the first column's own axes
+            Pt2 hand = Length(columns[0].Hand) > 1e-9 ? Normalize(columns[0].Hand) : new Pt2(1, 0);
+            groups.Add(new GridGroup(Perp(hand), hand, Array.Empty<GridAt>(), 0, 0));
+            groups.Add(new GridGroup(hand, Scale(Perp(hand), -1), Array.Empty<GridAt>(), 0, 0));
+        }
+
+        foreach (GridGroup group in groups)
+        {
+            var gridsHere = group.Grids.Where(g => pickedIds.Contains(g.Grid.Id)).ToList();
+            var candidates = new List<(double Along, (double At, RefKey Ref) Ref)>();
+            foreach (InstanceInfo column in columns)
+            {
+                if (PlaneAcross(column, group.Across, options.AngleToleranceDegrees) is not { } kind)
+                {
+                    continue;
+                }
+
+                aligned.Add(column.Id);
+
+                candidates.Add((Dot(column.Position, group.Direction), (Dot(column.Position, group.Across), new RefKey(column.Id, kind))));
+            }
+
+            foreach (var row in Cluster(candidates, options.RowToleranceMm))
+            {
+                // a picked grid through a picked column is left out, so the string runs column to column and
+                // column to grid as the user picked
+                var columnsHere = row.Select(r => r.Item).ToList();
+                var refs = columnsHere.Concat(gridsHere.Where(g => columnsHere.All(c => Math.Abs(c.At - g.At) > options.MergeToleranceMm))
+                    .Select(g => (g.At, new RefKey(g.Grid.Id, RefKind.Grid)))).ToList();
+                var (kept, _) = SortAndMerge(refs, options.MergeToleranceMm);
+                if (kept.Count < 2 || kept.All(k => k.Item.Kind == RefKind.Grid))
+                {
+                    continue;
+                }
+
+                double rowAlong = row.Average(r => r.At);
+                string what = gridsHere.Count == 0 ? "Picked columns" : "Picked columns and grids";
+                strings.Add(Make(StringKind.ColumnRow, $"{what}, across {Names(group)}, row at {Math.Round(rowAlong)}", group, rowAlong + options.ModelOffset, kept));
+                used.UnionWith(row.Select(r => r.Item.Ref.ElementId));
+            }
+        }
+
+        var skipped = columns.Where(c => !used.Contains(c.Id))
+            .Select(c => Skip(c, !aligned.Contains(c.Id) ? "rotated relative to the grids"
+                : "no other picked column or grid in its row (pick another column or a grid)"))
+            .ToList();
+        return new PlanResult(strings, skipped);
+    }
+
+    private static string Names(GridGroup group) => group.Grids.Count == 0 ? "the columns' axis" : group.Names;
 
     /// <summary>
     /// F3: per grid direction, a bay string and an overall string near each end of the grids. The strings sit

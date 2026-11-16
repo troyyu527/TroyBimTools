@@ -17,8 +17,11 @@ public interface IRevitGateway
     /// </summary>
     Task<RunReport> RunAsync(RunRequest request);
 
-    /// <summary>Lets the user pick grids, walls, columns, doors and windows (F11); empty when cancelled.</summary>
-    Task<IReadOnlyList<long>> PickAsync();
+    /// <summary>
+    /// Lets the user pick grids, walls, columns, doors and windows (F11), starting from the current picks:
+    /// a click adds an element or removes a picked one, picked ones show orange, Esc ends. Returns the picks.
+    /// </summary>
+    Task<IReadOnlyList<long>> PickAsync(IReadOnlyList<long> current);
 
     /// <summary>Live offset: moves the tool's dimensions in the active view to the request's offset; returns how many moved.</summary>
     Task<int> MoveToolDimensionsAsync(RunRequest request);

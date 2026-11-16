@@ -68,9 +68,9 @@
             <TextBlock Text="{Binding Scope}" TextWrapping="Wrap" Margin="0,0,0,4" />
             <UniformGrid Columns="2">
                 <Button Content="Pick…" Style="{StaticResource SecondaryButton}" Command="{Binding PickCommand}" Margin="0,0,3,0"
-                        ToolTip="Click the grids, walls, columns, doors or windows to dimension; Finish in the options bar" />
-                <Button Content="All" Style="{StaticResource SecondaryButton}" Command="{Binding ClearPickCommand}" Margin="3,0,0,0"
-                        ToolTip="Dimension every visible target again" />
+                        ToolTip="Click grids, walls, columns, doors or windows: picked ones turn orange, click one again to remove it, Esc when done. Starts from your current picks." />
+                <Button Content="Clear" Style="{StaticResource SecondaryButton}" Command="{Binding ClearPickCommand}" Margin="3,0,0,0"
+                        ToolTip="Forget the picks: Run dimensions every visible target again" />
             </UniformGrid>
 
             <Button Content="Run" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}" Margin="0,14,0,0" Padding="0,7"

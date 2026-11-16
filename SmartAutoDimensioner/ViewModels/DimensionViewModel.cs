@@ -107,7 +107,7 @@ public partial class DimensionViewModel : ObservableObject
     private Task RunAsync() => Busy("Dimensioning…", async () =>
     {
         Report = await _revit.RunAsync(Request);
-        Status = Report.Summary;
+        Status = Report.Summary + WhySkipped(Report);
         _writeLog("Run: " + Report.Summary);
         foreach (string line in Report.Details)
         {
@@ -116,15 +116,10 @@ public partial class DimensionViewModel : ObservableObject
     }, "Could not dimension: ");
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    private Task PickAsync() => Busy("Pick in the view, then click Finish (Esc cancels)…", async () =>
+    private Task PickAsync() => Busy("Click elements in the view: picked ones turn orange, click again to remove. Esc when done.", async () =>
     {
-        IReadOnlyList<long> picked = await _revit.PickAsync();
-        if (picked.Count > 0)
-        {
-            Picked = picked;
-        }
-
-        Status = picked.Count == 0 ? "Nothing picked." : $"{Scope}. Run dimensions only these.";
+        Picked = await _revit.PickAsync(Picked);
+        Status = Picked.Count == 0 ? "Nothing picked: Run dimensions all visible targets." : $"{Scope}. Run dimensions only these.";
     }, "Could not pick: ");
 
     [RelayCommand(CanExecute = nameof(HasPicked))]
@@ -141,6 +136,12 @@ public partial class DimensionViewModel : ObservableObject
         Status = removed == 0 ? "No tool dimensions in this view." : $"{removed} tool dimension{(removed == 1 ? "" : "s")} removed.";
         _writeLog(Status);
     }, "Could not remove: ");
+
+    /// <summary>When nothing was created, the commonest reason elements were left out (the full list is in the log).</summary>
+    private static string WhySkipped(RunReport report) =>
+        report.Created.Count == 0 && report.Skipped.Count > 0
+            ? ": " + report.Skipped.GroupBy(s => s.Reason).OrderByDescending(g => g.Count()).First().Key
+            : "";
 
     private bool IsIdle() => !IsBusy;
 

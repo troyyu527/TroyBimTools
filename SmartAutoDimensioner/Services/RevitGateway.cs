@@ -32,19 +32,47 @@ public sealed class RevitGateway : IRevitGateway
         return Run(doc, plan, request);
     });
 
-    public Task<IReadOnlyList<long>> PickAsync() => _requests.Enqueue(app =>
+    public Task<IReadOnlyList<long>> PickAsync(IReadOnlyList<long> current) => _requests.Enqueue(app =>
     {
-        ActivePlan(app);
+        var (doc, plan) = ActivePlan(app);
+        UIDocument ui = app.ActiveUIDocument;
+        IReadOnlyList<long> picked = current.Where(id => doc.GetElement(new ElementId(id)) is not null).ToList();
+
+        // The orange colour is a view override inside a group that is rolled back at the end: it leaves no
+        // change in the model and no undo step.
+        using var group = new TransactionGroup(doc, "Pick for Smart Auto-Dimension");
+        group.Start();
         try
         {
-            IList<Reference> picked = app.ActiveUIDocument.Selection.PickObjects(ObjectType.Element, new TargetSelectionFilter(),
-                "Pick grids, walls, columns, doors or windows, then click Finish (Esc cancels)");
-            return (IReadOnlyList<long>)picked.Select(r => r.ElementId.Value).Distinct().ToList();
+            PickHighlight.Set(doc, plan, picked, true);
+            ui.RefreshActiveView();
+            while (true)
+            {
+                Reference clicked;
+                try
+                {
+                    clicked = ui.Selection.PickObject(ObjectType.Element, new TargetSelectionFilter(),
+                        $"{picked.Count} picked (orange). Click to add, click a picked one to remove. Esc when done");
+                }
+                catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+                {
+                    break;
+                }
+
+                long id = clicked.ElementId.Value;
+                bool adding = !picked.Contains(id);
+                picked = PickRules.Toggle(picked, id);
+                PickHighlight.Set(doc, plan, new[] { id }, adding);
+                ui.RefreshActiveView();
+            }
         }
-        catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+        finally
         {
-            return Array.Empty<long>();
+            group.RollBack();
+            ui.RefreshActiveView();
         }
+
+        return picked;
     });
 
     public Task<int> RemoveToolDimensionsAsync() => _requests.Enqueue(app =>
