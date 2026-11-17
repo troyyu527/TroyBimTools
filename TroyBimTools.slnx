@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/BimHealthCloud/">
+    <Project Path="BimHealthCloud/bundle/HealthBundle.csproj" />
+  </Folder>
   <Folder Name="/Common/">
     <Project Path="Common/TroyBimTools.Common.csproj" />
   </Folder>

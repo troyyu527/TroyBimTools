@@ -21,3 +21,5 @@ Requires Revit 2025 installed (for `RevitAPI.dll`) and the .NET 8 SDK or newer.
 ```
 dotnet build TroyBimTools.slnx
 ```
+
+BIM Health Cloud's web app also needs Node.js 24: see [its README](BimHealthCloud/README.md).

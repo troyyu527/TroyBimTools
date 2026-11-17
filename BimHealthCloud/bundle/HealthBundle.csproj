@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Design Automation app bundle: runs in a headless Revit 2025 in the cloud, so RevitAPI only
+    (no RevitAPIUI, no WPF). The Model Health Checker's engine is referenced from Step 2.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <UseRevitAPI>true</UseRevitAPI>
+    <RootNamespace>BimHealthCloud.Bundle</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HealthBundle.Tests" />
+  </ItemGroup>
+
+</Project>
