@@ -107,16 +107,27 @@ public sealed class RevitGateway : IRevitGateway
     public RunReport Run(Document doc, ViewPlan plan, DimensionTargets targets, double offsetPaperMm) =>
         Run(doc, plan, new RunRequest(targets, offsetPaperMm));
 
-    /// <summary>Linear dimension types by name, the project's default marked; Revit's unnamed internal types are left out.</summary>
+    /// <summary>
+    /// Linear dimension types by name, the project's default marked; Revit's unnamed internal types are left out,
+    /// and so are arc length types, which Revit reports with the Linear style too (they measure arcs, not straight strings).
+    /// </summary>
     public static IReadOnlyList<DimensionTypeChoice> DimensionTypes(Document doc)
     {
         ElementId defaultId = doc.GetDefaultElementTypeId(ElementTypeGroup.LinearDimensionType);
         return new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>()
-            .Where(t => t.StyleType == DimensionStyleType.Linear && !string.IsNullOrWhiteSpace(t.Name))
+            .Where(t => t.StyleType == DimensionStyleType.Linear && !string.IsNullOrWhiteSpace(t.Name) && !IsArcLength(t))
             .Select(t => new DimensionTypeChoice(t.Id.Value, t.Name, t.Id == defaultId))
             .OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
+
+    /// <summary>
+    /// An arc length type. Revit 2025 gives them StyleType Linear and the family "Linear Dimension Style" (seen in
+    /// S8-1), so only the name tells; the family check is kept for templates that name the family.
+    /// </summary>
+    public static bool IsArcLength(DimensionType type) =>
+        type.FamilyName.Contains("Arc Length", StringComparison.OrdinalIgnoreCase)
+        || type.Name.StartsWith("Arc Length", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>"Remove tool dimensions" in any view (the in-Revit checks use it on the test model, which isn't active).</summary>
     public int RemoveToolDimensions(Document doc, View view) => _writer.RemoveToolDimensions(doc, view);

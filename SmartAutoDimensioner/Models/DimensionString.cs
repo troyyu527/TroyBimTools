@@ -35,7 +35,7 @@ public enum StringKind
 /// <summary>
 /// One planned dimension string: its references in order along the line, the dimension line from the first
 /// to the last reference (model mm, plan X/Y), and the expected segment values (mm), which Revit's
-/// dimension must equal (N2) and the preview draws (F10).
+/// dimension must equal (N2); the live offset moves the dimension onto a new line of the same string (F10).
 /// </summary>
 public sealed record DimensionString(StringKind Kind, string Label, IReadOnlyList<RefKey> Refs, Pt2 LineStart, Pt2 LineEnd,
     IReadOnlyList<double> Segments)
