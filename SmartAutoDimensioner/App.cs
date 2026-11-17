@@ -32,6 +32,7 @@ public class App : IExternalApplication
             Compose(application);
             Instance = this;
             Log.Info($"Started in {application.ControlledApplication.VersionName}");
+            RevitJournal.Comment(application.ControlledApplication, ProjectName, $"loaded, log in {Log.FilePath}");
             return Result.Succeeded;
         }
         catch (Exception ex)
@@ -50,7 +51,7 @@ public class App : IExternalApplication
     {
         // Revit stopped during a pick last time: put the user's selection colour back (no orange outside Pick)
         application.ControlledApplication.ApplicationInitialized += (_, _) => PickColor.RestoreAfterCrash();
-        Requests = RevitRequestHandler.Create();
+        Requests = RevitRequestHandler.Create(ProjectName, Log);
         Gateway = new RevitGateway(Requests, new RevitViewReader(), new RevitDimensionWriter(new ReferenceFinder()));
 
         PaneViewModel = new DimensionViewModel(Gateway, Log.Info);

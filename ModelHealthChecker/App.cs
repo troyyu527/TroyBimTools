@@ -33,6 +33,7 @@ public class App : IExternalApplication
             Compose(application);
             Instance = this;
             Log.Info($"Started in {application.ControlledApplication.VersionName}");
+            RevitJournal.Comment(application.ControlledApplication, ProjectName, $"loaded, log in {Log.FilePath}");
             return Result.Succeeded;
         }
         catch (Exception ex)
@@ -47,7 +48,7 @@ public class App : IExternalApplication
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private void Compose(UIControlledApplication application)
     {
-        Requests = RevitRequestHandler.Create();
+        Requests = RevitRequestHandler.Create(ProjectName, Log);
         string folder = Path.GetDirectoryName(typeof(App).Assembly.Location)!;
         UiActions = new RevitUiActions(Requests, Log, new ScanService(new RevitElementReader(), new RevitWarningReader()),
             new RuleStore(), RuleStore.DefaultRulesPath(folder));

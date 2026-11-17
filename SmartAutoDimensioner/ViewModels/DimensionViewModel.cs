@@ -18,6 +18,8 @@ public partial class DimensionViewModel : ObservableObject
     private readonly Action<string> _writeLog;
     private readonly TimeSpan _moveDelay;
     private CancellationTokenSource? _moveWait;
+    private string? _settingsProject; // the project whose saved settings the pane has loaded
+    private bool _applying;
 
     /// <param name="moveDelay">How long the slider must rest before the dimensions move (default 150 ms), so a drag moves them a few times, not at every tick.</param>
     public DimensionViewModel(IRevitGateway revit, Action<string>? writeLog = null, TimeSpan? moveDelay = null)
@@ -101,6 +103,18 @@ public partial class DimensionViewModel : ObservableObject
             }
 
             DimensionType = DimensionTypes.FirstOrDefault(t => t.Id == chosen) ?? DimensionTypes.FirstOrDefault(t => t.IsDefault) ?? DimensionTypes.FirstOrDefault();
+
+            // The project's saved settings, once per project: a later Refresh keeps what the user has changed since
+            SavedSettings saved = await _revit.ReadProjectSettingsAsync();
+            if (saved.Project != _settingsProject)
+            {
+                _settingsProject = saved.Project;
+                if (saved.Settings is { } settings)
+                {
+                    Apply(settings);
+                    Status = View.Message + " Settings saved in this project loaded.";
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -149,11 +163,36 @@ public partial class DimensionViewModel : ObservableObject
             ? ": " + report.Skipped.GroupBy(s => s.Reason).OrderByDescending(g => g.Count()).First().Key
             : "";
 
+    /// <summary>Sets the pane to a project's saved settings without moving any dimension (they are where those settings put them).</summary>
+    private void Apply(ProjectSettings settings)
+    {
+        _applying = true;
+        try
+        {
+            (DoGrids, DoColumns, DoDoors, DoWindows, DoWalls, DoFraming) = settings.Targets;
+            OffsetInches = Math.Clamp(settings.OffsetInches, PaperInches.Min, PaperInches.Max);
+            if (settings.DimensionTypeName is { } name && DimensionTypes.FirstOrDefault(t => t.Name == name) is { } type)
+            {
+                DimensionType = type;
+            }
+        }
+        finally
+        {
+            _applying = false;
+        }
+    }
+
     private bool IsIdle() => !IsBusy;
 
     private bool HasPicked() => Picked.Count > 0;
 
-    partial void OnOffsetInchesChanged(double value) => _ = MoveLive();
+    partial void OnOffsetInchesChanged(double value)
+    {
+        if (!_applying)
+        {
+            _ = MoveLive();
+        }
+    }
 
     /// <summary>Live offset: once the slider rests, moves the tool's dimensions in the view to the new offset.</summary>
     private async Task MoveLive()

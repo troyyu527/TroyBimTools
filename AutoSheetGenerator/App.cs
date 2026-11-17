@@ -32,6 +32,7 @@ public class App : IExternalApplication
             Compose(application);
             Instance = this;
             Log.Info($"Started in {application.ControlledApplication.VersionName}");
+            RevitJournal.Comment(application.ControlledApplication, ProjectName, $"loaded, log in {Log.FilePath}");
             return Result.Succeeded;
         }
         catch (Exception ex)
@@ -67,7 +68,7 @@ public class App : IExternalApplication
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private void Compose(UIControlledApplication application)
     {
-        Requests = RevitRequestHandler.Create();
+        Requests = RevitRequestHandler.Create(ProjectName, Log);
         Gateway = new RevitGateway(Requests, new RevitProjectReader(), new RevitSheetWriter());
 
         RibbonTabs.GetOrCreate(application, BrandInfo.RibbonTabName);

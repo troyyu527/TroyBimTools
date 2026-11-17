@@ -91,9 +91,18 @@ public sealed class RevitGateway : IRevitGateway
         PlanResult planned = StringPlanner.Plan(snapshot, request.Targets, new DimensionOptions(request.OffsetPaperMm, snapshot.Scale), request.Picked);
         ElementId? type = request.DimensionTypeId is { } id ? new ElementId(id) : null;
         bool replace = request.Picked is null || request.Picked.Count == 0; // pick mode adds to what is there
-        var (created, failed, replaced) = _writer.Write(doc, plan, planned.Strings, type, replace);
+        var settings = new ProjectSettings(request.Targets, ProjectSettings.InchesOf(request.OffsetPaperMm), type is null ? null : doc.GetElement(type)?.Name);
+        var (created, failed, replaced) = _writer.Write(doc, plan, planned.Strings, type, replace, d => ProjectSettingsStore.Write(d, settings));
         return new RunReport(created, failed, planned.Skipped, replaced);
     }
+
+    public Task<SavedSettings> ReadProjectSettingsAsync() => _requests.Enqueue(app =>
+        app.ActiveUIDocument?.Document is { } doc
+            ? new SavedSettings(ProjectKey(doc), ProjectSettingsStore.Read(doc))
+            : new SavedSettings("", null));
+
+    /// <summary>Which project is open: its path, or its title before it is first saved.</summary>
+    private static string ProjectKey(Document doc) => string.IsNullOrEmpty(doc.PathName) ? doc.Title : doc.PathName;
 
     public RunReport Run(Document doc, ViewPlan plan, DimensionTargets targets, double offsetPaperMm) =>
         Run(doc, plan, new RunRequest(targets, offsetPaperMm));

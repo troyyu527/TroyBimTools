@@ -26,6 +26,9 @@ public interface IRevitGateway
     /// <summary>Live offset: moves the tool's dimensions in the active view to the request's offset; returns how many moved.</summary>
     Task<int> MoveToolDimensionsAsync(RunRequest request);
 
+    /// <summary>The pane settings saved in the active project by its last Run (null when none), and which project it is.</summary>
+    Task<SavedSettings> ReadProjectSettingsAsync();
+
     /// <summary>Deletes the tool's dimensions in the active view (F8); returns how many.</summary>
     Task<int> RemoveToolDimensionsAsync();
 }

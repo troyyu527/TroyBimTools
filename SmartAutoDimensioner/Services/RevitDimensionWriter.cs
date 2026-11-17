@@ -26,7 +26,7 @@ public sealed class RevitDimensionWriter
     /// undo step (a rerun replaces them; the user's own dimensions carry no tag and are never touched).
     /// </summary>
     public (IReadOnlyList<CreatedDimension> Created, IReadOnlyList<FailedString> Failed, int Replaced) Write(Document doc, ViewPlan view,
-        IReadOnlyList<DimensionString> strings, ElementId? dimensionTypeId = null, bool replace = true)
+        IReadOnlyList<DimensionString> strings, ElementId? dimensionTypeId = null, bool replace = true, Action<Document>? alsoSave = null)
     {
         var created = new List<CreatedDimension>();
         var failed = new List<FailedString>();
@@ -84,6 +84,15 @@ public sealed class RevitDimensionWriter
         }
         else
         {
+            if (alsoSave is not null)
+            {
+                // e.g. the pane's settings: in the same undo step, so one Undo takes back the run and its settings
+                using var save = new Transaction(doc, "Save Smart Auto-Dimension settings");
+                save.Start();
+                alsoSave(doc);
+                save.Commit();
+            }
+
             group.Assimilate();
         }
 
