@@ -4,7 +4,7 @@
  */
 import type { Severity } from '../../shared/scanResult.ts';
 import { VIEWER_VERSION, type ViewerToken } from '../../shared/viewer.ts';
-import { hexToRgb, SEVERITIES, SEVERITY_STYLE, type ColorPlan } from './dashboard.ts';
+import { hexToRgb, SEVERITIES, SEVERITY_STYLE, shownIds, type ColorPlan } from './dashboard.ts';
 
 // The Viewer is a global script from Autodesk's CDN, not an npm package; only what we call is typed.
 declare global {
@@ -47,7 +47,7 @@ function initialize(getToken: () => Promise<ViewerToken>): Promise<any> {
 }
 
 export interface ModelView {
-  /** Revit UniqueId → Viewer dbId (the Viewer's external id mapping). */
+  /** Revit UniqueId → Viewer dbId (the Viewer's external id mapping), only for elements drawn in the view. */
   externalIds: Record<string, number>;
   /** Colors elements by severity; severities not in `visible` stay uncolored (the legend's toggles). */
   color(plan: ColorPlan, visible: ReadonlySet<Severity>): void;
@@ -87,9 +87,15 @@ export async function showModel(
   // the instance tree (parents, for picks) is ready only once the object tree has loaded
   await viewer.waitForLoadDone?.({ propDb: true, geometry: false });
   signal.throwIfAborted();
-  const externalIds = await new Promise<Record<string, number>>((resolve, reject) =>
+  const allIds = await new Promise<Record<string, number>>((resolve, reject) =>
     model.getExternalIdMapping(resolve, () => reject(new Error('The id mapping could not be read.'))),
   );
+  const tree = model.getInstanceTree?.();
+  const externalIds = tree ? shownIds(allIds, (dbId) => {
+    let fragments = 0;
+    tree.enumNodeFragments(dbId, () => { fragments++; }, true);
+    return fragments > 0;
+  }) : allIds;
   const THREE = (window as any).THREE;
 
   return {

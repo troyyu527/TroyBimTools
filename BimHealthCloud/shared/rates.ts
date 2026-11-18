@@ -1,6 +1,6 @@
 /**
  * What the app's paid APS calls cost, and how many it allows itself on the Free plan each month (F9, N2).
- * Dated: re-check before completion and before any paid plan. Sources are in PLAN.md and .ai/notes/aps-facts.md.
+ * Dated: re-check before any paid plan. Source: Autodesk's APS pricing pages and the developer hub (Free plan).
  */
 
 export type PaidApi = 'modelDerivative' | 'automation';
@@ -29,7 +29,7 @@ export const RATES: Rates = {
   tokensPerUnit: { modelDerivative: 1, automation: 2 / 60 },
   unit: { modelDerivative: 'job', automation: 'minute' },
   freeUnitsPerMonth: { modelDerivative: 20, automation: 120 },
-  // A HealthCheck work item on the sample model took 1.5 minutes (Step 2); estimate on the safe side.
+  // A HealthCheck work item on the sample model took 1.5 minutes at most; estimate on the safe side.
   estimateUnits: { modelDerivative: 1, automation: 3 },
 };
 

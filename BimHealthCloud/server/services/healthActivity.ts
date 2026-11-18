@@ -10,7 +10,7 @@ export const ALIAS = 'prod';
 /** The zip `npm run bundle` builds. */
 export const BUNDLE_ZIP = fileURLToPath(new URL('../../bundle/bin/HealthBundle.zip', import.meta.url));
 
-/** The Model Health Checker's own default rules: one rule file for the add-in and the cloud (Step 5 adds rule sets). */
+/** The Model Health Checker's own default rules: one rule file for the add-in and the cloud; the default rule set. */
 export const DEFAULT_RULES = fileURLToPath(new URL('../../../ModelHealthChecker/DefaultRules/default-rules.json', import.meta.url));
 
 /** The activity's argument names; the bundle's ScanJob uses the same local file names. */

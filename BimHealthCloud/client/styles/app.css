@@ -131,7 +131,7 @@ th button { border: none; background: none; padding: 0; font-weight: 600; color:
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }
 
-/* Step 5: rule sets, desktop import, error states */
+/* Rule sets, desktop import, error states */
 .banner { background: color-mix(in srgb, var(--bad) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); border-radius: 10px; padding: 12px 16px; margin: 16px 0; }
 .page-head .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-left: auto; }
 .picker { white-space: nowrap; }

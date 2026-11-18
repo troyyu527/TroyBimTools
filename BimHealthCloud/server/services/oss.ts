@@ -19,7 +19,7 @@ export interface Oss {
   download(objectKey: string): Promise<Buffer>;
 }
 
-/** Uploads stay 30 days (OSS "temporary" policy, Q1.1): long enough to re-scan, then cleaned up by APS itself. */
+/** Uploads stay 30 days (OSS "temporary" policy): long enough to re-scan, then cleaned up by APS itself. */
 export const BUCKET_POLICY = PolicyKey.Temporary;
 
 const DATA_SCOPES = ['data:read', 'data:write', 'data:create', 'bucket:read', 'bucket:create'] as const;

@@ -6,8 +6,9 @@ Services (APS) Design Automation runs the **same rule engine** as the
 the model in the APS Viewer with the failing elements colored by severity. One engine, two hosts.
 Part of [Troy BIM Tools](../README.md).
 
-**Status:** in progress. Upload, the cloud check and the dashboard work end to end; rule sets, importing a
-desktop scan and the remaining error states come next.
+**Status:** complete. Runs locally only; nothing is deployed.
+
+![The dashboard: the model colored by severity, the issue table and the score trend](docs/dashboard.gif)
 
 | Folder | What it is |
 |--------|------------|
@@ -34,10 +35,20 @@ The bundle runs the Model Health Checker's own engine (`../ModelHealthChecker/En
 headless Revit 2025 and writes `scan-result.json`, the same format the add-in exports
 (`shared/scan-result.schema.json`). It only reads the model.
 
-`.env` needs an APS **Server-to-Server** app (Client Credentials) in a developer hub on the APS Free
-plan: its Client ID and Secret, a bucket name of your choice (unique across APS, lowercase) and a
-Design Automation nickname (letters and digits). The secret stays on the server; the browser only gets a
-short-lived `viewables:read` token for the Viewer. Everything runs on `127.0.0.1` only.
+### APS setup
+
+1. Sign in at [aps.autodesk.com](https://aps.autodesk.com), create a developer hub and choose the **Free**
+   plan (it asks for a payment method to verify you; nothing is charged on Free).
+2. In the hub, create an application of type **Server-to-Server** and give it the APIs *Data Management*,
+   *Model Derivative*, *Viewer* and *Automation*.
+3. Fill in `.env`: the app's Client ID and Client Secret, a bucket name of your choice (unique across APS,
+   lowercase) and a Design Automation nickname (letters and digits).
+4. `npm run bundle`, then `npm run da:setup` once: it sets the nickname and registers the bundle and the
+   `HealthCheck` activity.
+
+The secret stays on the server; the browser only gets a short-lived `viewables:read` token for the
+Viewer. Everything runs on `127.0.0.1` only. Upload only Autodesk's sample models or your own test
+models, never a client's model: they are stored in your APS bucket (kept 30 days).
 
 ## The dashboard
 

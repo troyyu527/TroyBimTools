@@ -1,4 +1,4 @@
-/** Server settings: the only reader of .env. APS values are optional until they are needed (Step 1). */
+/** Server settings: the only reader of .env. APS values are optional: without them the server starts and reports "not configured". */
 import { existsSync } from 'node:fs';
 
 export interface ApsConfig {

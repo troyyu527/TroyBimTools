@@ -36,6 +36,14 @@ export interface ColorPlan {
   unmapped: string[];
 }
 
+/**
+ * The Viewer's UniqueId → dbId mapping without the elements that have no geometry in the view (Revit Spaces
+ * and Rooms, for example, are in the property data but not drawn): those can't be colored or shown.
+ */
+export function shownIds(externalIds: Readonly<Record<string, number>>, hasGeometry: (dbId: number) => boolean): Record<string, number> {
+  return Object.fromEntries(Object.entries(externalIds).filter(([, dbId]) => hasGeometry(dbId)));
+}
+
 /** Turns issues into Viewer colors through the model's UniqueId → dbId mapping. */
 export function colorPlan(issues: readonly Issue[], externalIds: Readonly<Record<string, number>>): ColorPlan {
   const plan: ColorPlan = { dbIds: { critical: [], warning: [], info: [] }, unmapped: [] };
