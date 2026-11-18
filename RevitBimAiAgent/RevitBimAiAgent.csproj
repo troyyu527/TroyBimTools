@@ -33,6 +33,10 @@
     <InternalsVisibleTo Include="RevitBimAiAgent.RevitChecks" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
   <Target Name="CopyAgentHost" AfterTargets="Build">
     <ItemGroup>
       <AgentHostFiles Include="$(AgentHostOutput)**\*" />

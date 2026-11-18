@@ -7,8 +7,8 @@ as one undo step. Code questions are answered from your own local index of the b
 citations. All Revit actions are offered by the project's own MCP server, so the pane and any other MCP
 client use the same tools. Part of [Troy BIM Tools](../README.md).
 
-**Status:** in progress — project setup done: the add-in loads with an About button, and the Agent Host
-builds and runs beside it.
+**Status:** in progress — the pane talks to a local model, which reads the active view through the
+project's MCP server (one tool so far, `get_revit_context`).
 
 ## Design
 
@@ -34,6 +34,21 @@ it. Start Revit 2025: the add-in is on the **Troy BIM Tools** tab, panel **BIM A
 per unsigned add-in whether to load it; choose **Always Load**.
 
 The host alone: `AgentHost\RevitBimAiAgent.AgentHost.exe --version`.
+
+## Use
+
+Click **Agent Pane** to open the pane; it starts the Agent Host, which talks to Revit over a named pipe
+that only your Windows user can open. Ask, for example, "What view am I in?". The default model is
+`qwen3:8b` (install it in Ollama first); the host closes with Revit and is restarted once if it stops.
+
+Other MCP clients reach the same tools while Revit runs with the pane open:
+
+```
+AgentHost\RevitBimAiAgent.AgentHost.exe --http [--port 5281]   # http://127.0.0.1:5281/mcp
+AgentHost\RevitBimAiAgent.AgentHost.exe --stdio                # for clients that start the server
+```
+
+Logs: `%LOCALAPPDATA%\TroyBimTools\RevitBimAiAgent\logs\`.
 
 ## Offline
 
