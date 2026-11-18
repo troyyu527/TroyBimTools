@@ -53,7 +53,7 @@ public class App : IExternalApplication
         UiActions = new RevitUiActions(Requests, Log, new ScanService(new RevitElementReader(), new RevitWarningReader()),
             new RuleStore(), RuleStore.DefaultRulesPath(folder));
 
-        PaneViewModel = new HealthViewModel(UiActions, new RevitUserPrompts(), new ExcelReportWriter(), HistoryStore.ForCurrentUser());
+        PaneViewModel = new HealthViewModel(UiActions, new RevitUserPrompts(), new ReportWriter(), HistoryStore.ForCurrentUser());
         var pane = new HealthPane { DataContext = PaneViewModel };
         application.RegisterDockablePane(HealthPaneProvider.PaneId, PanelName, new HealthPaneProvider(pane));
 

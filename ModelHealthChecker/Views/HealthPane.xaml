@@ -161,7 +161,7 @@
             <Button Style="{StaticResource SecondaryButton}" Content="Reset" Command="{Binding ResetIsolationCommand}" />
             <Button Style="{StaticResource SecondaryButton}" Content="Color in view" Command="{Binding ColorCommand}" />
             <Button Style="{StaticResource SecondaryButton}" Content="Clear colors" Command="{Binding ClearColorsCommand}" />
-            <Button Style="{StaticResource SecondaryButton}" Content="Export .xlsx" Command="{Binding ExportCommand}" />
+            <Button Style="{StaticResource SecondaryButton}" Content="Export…" ToolTip="Save the last scan as an Excel workbook (.xlsx) or as a scan result for BIM Health Cloud (.json)" Command="{Binding ExportCommand}" />
         </WrapPanel>
 
         <StackPanel Grid.Row="6" Margin="0,2,0,0">

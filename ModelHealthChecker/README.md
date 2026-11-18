@@ -35,7 +35,7 @@ open or closed. It docks on the right; drag its title to move it.
 | **Reset** | Ends the temporary isolation. |
 | **Color in view** | Colors the target elements in the active view by severity (see below). |
 | **Clear colors** | Removes the colors and puts back any overrides the elements had before, for colors made in this Revit session. |
-| **Export .xlsx** | Saves a workbook: a Summary sheet plus one sheet each for Critical, Warning and Info issues. |
+| **Export** | Saves a workbook (.xlsx): a Summary sheet plus one sheet each for Critical, Warning and Info issues. Or, choosing "Scan result for BIM Health Cloud (*.json)", the scan in the engine's ScanResult format, which BIM Health Cloud imports into a model's trend. |
 
 **Target elements** for Isolate and Color in view are the ticked rows, or every row shown when no row
 is ticked. So filter to Critical, untick everything, and Color in view colors just the critical ones.

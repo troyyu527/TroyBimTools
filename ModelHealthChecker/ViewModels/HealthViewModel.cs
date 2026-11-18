@@ -276,13 +276,13 @@ public partial class HealthViewModel : ObservableObject
         }
     }
 
-    /// <summary>Export the last scan to .xlsx (F7).</summary>
+    /// <summary>Export the last scan to .xlsx (F7), or to ScanResult JSON for BIM Health Cloud.</summary>
     [RelayCommand(CanExecute = nameof(CanAct))]
     private Task ExportAsync() => RunAsync(() =>
     {
         ScanResult scan = LastScan!;
         string name = $"{string.Concat(scan.ModelTitle.Split(Path.GetInvalidFileNameChars()))} health {scan.StartedUtc.ToLocalTime():yyyy-MM-dd HHmm}.xlsx";
-        string? path = Prompts.AskSavePath(name, "Excel workbook (*.xlsx)|*.xlsx");
+        string? path = Prompts.AskSavePath(name, ReportWriter.SaveFilter);
         if (path is null)
         {
             return Task.FromResult("Export cancelled.");
