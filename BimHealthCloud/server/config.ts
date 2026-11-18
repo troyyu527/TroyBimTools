@@ -14,6 +14,8 @@ export interface Config {
   aps: ApsConfig | null;
   /** Monthly budget for paid APS calls, in Flex tokens; 0 = free tier only. */
   budgetTokens: number;
+  /** Another database file (HEALTH_DB), e.g. a demo copy; null = db/health.db. */
+  dbFile: string | null;
 }
 
 /** Loads `.env` into process.env when the file exists (Node's own reader; existing variables win). */
@@ -33,6 +35,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: positiveNumber(value('PORT'), 3000, 'PORT'),
     aps: clientId && clientSecret && bucket && nickname ? { clientId, clientSecret, bucket, nickname } : null,
     budgetTokens: positiveNumber(value('BUDGET_TOKENS'), 0, 'BUDGET_TOKENS'),
+    dbFile: value('HEALTH_DB') || null,
   };
 }
 

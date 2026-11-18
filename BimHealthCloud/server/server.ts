@@ -7,6 +7,7 @@ import { loadConfig, readEnvFile, type Config } from './config.ts';
 import { createApsAuth, sdkTokenRequest } from './services/apsAuth.ts';
 import { createDesignAutomation } from './services/designAutomation.ts';
 import { DEFAULT_RULES, healthCheckId } from './services/healthActivity.ts';
+import { createRuleSets } from './services/ruleSets.ts';
 import { createJobRunner, type JobRunner } from './services/jobRunner.ts';
 import { createModelDerivative } from './services/modelDerivative.ts';
 import { createOss, type Oss } from './services/oss.ts';
@@ -15,9 +16,6 @@ import { createUsageMeter } from './services/usageMeter.ts';
 
 /** The local database (ignored by git). */
 export const DB_FILE = fileURLToPath(new URL('../db/health.db', import.meta.url));
-
-/** Rule set name → rules.json; Step 5 adds more. */
-const RULE_SETS: Record<string, string> = { Default: DEFAULT_RULES };
 
 export interface Server {
   config: Config;
@@ -32,8 +30,9 @@ export interface Server {
 export function createServer({ logger = true } = {}): Server {
   readEnvFile();
   const config = loadConfig();
-  const store = createStore(DB_FILE);
+  const store = createStore(config.dbFile ?? DB_FILE);
   const meter = createUsageMeter(store, RATES, config.budgetTokens);
+  const ruleSets = createRuleSets(store, DEFAULT_RULES);
   const auth = config.aps ? createApsAuth(sdkTokenRequest(config.aps)) : null;
 
   let oss: Oss | null = null;
@@ -45,12 +44,12 @@ export function createServer({ logger = true } = {}): Server {
       meter,
       aps: { oss, modelDerivative: createModelDerivative(auth), designAutomation: createDesignAutomation(auth) },
       activityId: healthCheckId(config.aps.nickname),
-      ruleFiles: RULE_SETS,
+      ruleContent: ruleSets.content,
       log: (level, message) => app.log[level](message),
     });
   }
 
-  const app = createApp({ config, auth, pipeline: { store, meter, runner, oss, ruleSets: Object.keys(RULE_SETS) }, logger });
+  const app = createApp({ config, auth, pipeline: { store, meter, runner, oss, ruleSets }, logger });
   return {
     config, app, store, oss, runner,
     async close() {

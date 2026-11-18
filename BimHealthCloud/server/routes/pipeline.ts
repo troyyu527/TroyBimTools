@@ -2,6 +2,7 @@
 import type { Job } from '../../shared/api.ts';
 import type { JobRunner } from '../services/jobRunner.ts';
 import type { Oss } from '../services/oss.ts';
+import type { RuleSets } from '../services/ruleSets.ts';
 import type { JobRecord, Store } from '../services/store.ts';
 import type { UsageMeter } from '../services/usageMeter.ts';
 
@@ -11,8 +12,8 @@ export interface Pipeline {
   /** null while APS isn't configured: uploads and scans answer 503. */
   runner: JobRunner | null;
   oss: Pick<Oss, 'upload'> | null;
-  /** Rule set names the user can pick (rules.json files are the runner's business). */
-  ruleSets: string[];
+  /** The built-in and uploaded rule sets. */
+  ruleSets: RuleSets;
   now?: () => number;
 }
 

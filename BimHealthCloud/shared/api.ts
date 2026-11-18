@@ -97,3 +97,34 @@ export interface UsageReport {
 
 /** Largest .rvt the server accepts (F1). */
 export const MAX_UPLOAD_MB = 200;
+
+/** A rule set the user can pick: the built-in Default or an uploaded file. */
+export interface RuleSetInfo {
+  name: string;
+  version: string;
+  ruleCount: number;
+  builtIn: boolean;
+  /** null for the built-in one. */
+  uploadedAt: string | null;
+}
+
+/** POST /api/rule-sets: the stored rule set, whether it replaced one of the same name, and the parser's notes. */
+export interface RuleSetAnswer {
+  ruleSet: RuleSetInfo;
+  replaced: boolean;
+  notes: string[];
+}
+
+/** A refused rule file: the error and the engine's messages for each problem. */
+export interface RuleSetRefusal {
+  error: string;
+  problems: string[];
+}
+
+/** POST /api/models/:id/scans/import: the stored desktop scan. */
+export interface ImportAnswer {
+  scanId: number;
+}
+
+/** Largest desktop ScanResult the server imports. */
+export const MAX_IMPORT_MB = 50;

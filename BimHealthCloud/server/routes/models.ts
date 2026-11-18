@@ -6,7 +6,12 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { MAX_UPLOAD_MB, type ModelDetail, type ModelSummary, type UploadAnswer } from '../../shared/api.ts';
 import { toUrn } from '../../shared/urn.ts';
+import { DEFAULT_RULE_SET } from '../services/ruleSets.ts';
 import type { Pipeline } from './pipeline.ts';
+
+/** A .rvt is an OLE compound file: it starts with these 8 bytes. */
+const COMPOUND_FILE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+export const isRevitFile = (bytes: Buffer) => bytes.subarray(0, 8).equals(COMPOUND_FILE);
 
 export async function modelRoutes(app: FastifyInstance, pipeline: Pipeline): Promise<void> {
   const { store, runner, oss, ruleSets } = pipeline;
@@ -15,7 +20,8 @@ export async function modelRoutes(app: FastifyInstance, pipeline: Pipeline): Pro
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_UPLOAD_MB * 1024 * 1024 },
     (_request, body, done) => done(null, body));
 
-  const ruleSetOf = (value: unknown) => (value === undefined ? ruleSets[0] : ruleSets.find((r) => r === value));
+  const ruleSetOf = (value: unknown) => (value === undefined || value === '' ? DEFAULT_RULE_SET : typeof value === 'string' ? ruleSets.resolve(value) : null);
+  const unknownRuleSet = () => ({ error: `Unknown rule set; choose one of: ${ruleSets.list().map((r) => r.name).join(', ')}.` });
 
   app.post<{ Querystring: { name?: string; ruleSet?: string }; Body: Buffer }>('/api/models', async (request, reply) => {
     if (!runner || !oss) {
@@ -27,11 +33,14 @@ export async function modelRoutes(app: FastifyInstance, pipeline: Pipeline): Pro
     }
     const ruleSet = ruleSetOf(request.query.ruleSet);
     if (!ruleSet) {
-      return reply.code(400).send({ error: `Unknown rule set; choose one of: ${ruleSets.join(', ')}.` });
+      return reply.code(400).send(unknownRuleSet());
     }
     const body = request.body;
     if (!Buffer.isBuffer(body) || body.length === 0) {
       return reply.code(400).send({ error: 'Send the file as the request body (Content-Type: application/octet-stream).' });
+    }
+    if (!isRevitFile(body)) {
+      return reply.code(400).send({ error: `"${name}" isn't a Revit model: a .rvt file starts with the signature of a compound file, and this one doesn't.` });
     }
 
     const started = Date.now();
@@ -67,7 +76,7 @@ export async function modelRoutes(app: FastifyInstance, pipeline: Pipeline): Pro
     }
     const ruleSet = ruleSetOf(request.body?.ruleSet);
     if (!ruleSet) {
-      return reply.code(400).send({ error: `Unknown rule set; choose one of: ${ruleSets.join(', ')}.` });
+      return reply.code(400).send(unknownRuleSet());
     }
     const job = store.createJob(version.id, ruleSet, now());
     store.updateJob(job.id, { stageMs: { upload: 0 } }, now());

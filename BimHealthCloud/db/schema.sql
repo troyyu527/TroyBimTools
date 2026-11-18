@@ -89,3 +89,13 @@ CREATE TABLE IF NOT EXISTS usage (
   reference TEXT                                -- URN or work item id
 );
 CREATE INDEX IF NOT EXISTS usage_by_time ON usage (at);
+
+-- Rule sets the user uploaded (Step 5); "Default" is the Health Checker's own file and isn't stored here.
+CREATE TABLE IF NOT EXISTS rule_sets (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE COLLATE NOCASE, -- what the user picks: the file's "name", else its file name
+  version     TEXT NOT NULL,
+  rule_count  INTEGER NOT NULL,
+  content     TEXT NOT NULL,                       -- the file as uploaded (comments kept): what Design Automation gets
+  uploaded_at TEXT NOT NULL
+);

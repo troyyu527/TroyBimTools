@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import type { Job, ModelDetail, ModelSummary, ScanDetail, ScanSummary, Stage, UsageRow, Version } from '../../shared/api.ts';
+import type { Job, ModelDetail, ModelSummary, RuleSetInfo, ScanDetail, ScanSummary, Stage, UsageRow, Version } from '../../shared/api.ts';
 import type { JobState } from '../../shared/jobState.ts';
 import type { PaidApi } from '../../shared/rates.ts';
 import type { Issue, ScanResult } from '../../shared/scanResult.ts';
@@ -47,9 +47,17 @@ export interface Store {
   /** Stores a validated result and its issues in one transaction; returns the scan's id. */
   saveScan(input: { modelId: number; versionId: number | null; jobId: number | null; source: 'cloud' | 'desktop'; result: ScanResult }, now: string): number;
   scan(id: number): ScanDetail | null;
+  /** A model's scan from this source that started at this time (an import seen before). */
+  findScan(modelId: number, source: 'cloud' | 'desktop', startedUtc: string): number | null;
 
   models(): ModelSummary[];
   model(id: number): ModelDetail | null;
+
+  /** Adds an uploaded rule set, or replaces the one with the same name (any case). */
+  saveRuleSet(input: { name: string; version: string; ruleCount: number; content: string }, now: string): { ruleSet: RuleSetInfo; replaced: boolean };
+  /** Uploaded rule sets by name. */
+  ruleSets(): RuleSetInfo[];
+  ruleSetContent(name: string): string | null;
 
   addUsage(input: { api: PaidApi; jobId: number | null; units: number; reference: string | null }, now: string): number;
   /** Replaces the estimate with the measured units. */
@@ -196,6 +204,27 @@ export function createStore(path: string): Store {
         .map((i) => ({ ...i, isTypeParameter: i.isTypeParameter === 1 }));
       return { ...toSummary(row), revitVersion: row.revitVersion, ruleSetVersion: row.ruleSetVersion, ruleProblems: JSON.parse(row.ruleProblems), issues };
     },
+
+    findScan: (modelId, source, startedUtc) =>
+      one<{ id: number }>('SELECT id FROM scans WHERE model_id = ? AND source = ? AND started_utc = ? ORDER BY id LIMIT 1',
+        modelId, source, startedUtc)?.id ?? null,
+
+    saveRuleSet({ name, version, ruleCount, content }, now) {
+      return transaction(() => {
+        const replaced = one('SELECT id FROM rule_sets WHERE name = ?', name) !== null;
+        run(`INSERT INTO rule_sets (name, version, rule_count, content, uploaded_at) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (name) DO UPDATE SET name = excluded.name, version = excluded.version, rule_count = excluded.rule_count,
+               content = excluded.content, uploaded_at = excluded.uploaded_at`, name, version, ruleCount, content, now);
+        return { ruleSet: store.ruleSets().find((r) => r.name === name)!, replaced };
+      });
+    },
+
+    ruleSets: () =>
+      all<Omit<RuleSetInfo, 'builtIn'>>(
+        'SELECT name, version, rule_count AS ruleCount, uploaded_at AS uploadedAt FROM rule_sets ORDER BY name COLLATE NOCASE')
+        .map((r) => ({ ...r, builtIn: false })),
+
+    ruleSetContent: (name) => one<{ content: string }>('SELECT content FROM rule_sets WHERE name = ?', name)?.content ?? null,
 
     models() {
       return all<{ id: number; name: string; createdAt: string }>('SELECT id, name, created_at AS createdAt FROM models ORDER BY name')

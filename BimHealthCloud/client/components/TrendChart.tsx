@@ -1,6 +1,6 @@
 /**
  * The model's score over its scans (F7): one line, a dot per scan (hover for the value), a table view.
- * One series, so the title names it and there is no legend.
+ * One series, so the title names it; desktop scans (F10) are hollow dots, with a key when there are any.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { TrendPoint } from '../services/dashboard.ts';
@@ -65,6 +65,9 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
               </g>
             ))}
           </svg>
+          {points.some((p) => p.source === 'desktop') && (
+            <p className="facts trend-key"><span aria-hidden="true">●</span> cloud scan · <span aria-hidden="true">○</span> desktop scan (imported)</p>
+          )}
           {shown && (
             <div className="tooltip" style={{
               left: x(hover!), top: y(shown.score),

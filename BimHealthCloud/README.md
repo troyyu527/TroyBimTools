@@ -49,6 +49,24 @@ category or text; sort by any column). Clicking an issue selects its element, is
 the model ghosted and zooms to it; clicking an element in the model highlights its issues in the table.
 **Usage** lists this month's metered APS calls and the budget.
 
+## Rule sets and desktop scans
+
+A check uses the **Default** rule set, the Model Health Checker's own `DefaultRules/default-rules.json`,
+or a rule file you upload on the home page (the Health Checker's format, schema 1; comments and trailing
+commas are fine). An upload is checked by the engine's rules first (`shared/ruleSet.ts`, kept in step with
+the C# parser by shared test cases): a file with any rule the engine would skip is refused, with the
+engine's message for each problem. A file with the same `"name"` replaces the stored one. Pick the rule set
+when you upload a model or click "Check again".
+
+A scan made in Revit with the add-in can be added to a model's trend: in the add-in choose Export →
+"Scan result for BIM Health Cloud (*.json)", then "Import a desktop scan" on the model page. It shows as a
+hollow dot marked "desktop". A scan whose model title doesn't match is only imported after you confirm;
+the same scan isn't imported twice.
+
+When something fails, the page says what and why: a file that isn't a Revit model, a translation that
+failed (with Model Derivative's messages), a failed work item (with what its report says: the Revit
+exception and the error lines), a job waiting for budget, APS not configured, or the server not running.
+
 ## How a check runs
 
 `POST /api/models?name=<file>.rvt` with the file as the body (`application/octet-stream`, up to 200 MB) starts
@@ -63,4 +81,9 @@ Only translations and work items are metered by APS. Each one passes a budget ch
 job that would go over waits as "blocked" until the budget is raised (`POST /api/jobs/:id/resume`) or the
 month changes.
 
-Uses Node's built-in SQLite (`node:sqlite`), so there is no native package to build.
+Uses Node's built-in SQLite (`node:sqlite`), so there is no native package to build. The database is
+`db/health.db`; `HEALTH_DB` in `.env` points the server at another file (a demo copy, say).
+
+Other routes: `GET /api/rule-sets`, `POST /api/rule-sets?fileName=` (the rule file as text),
+`POST /api/models/:id/scans` (`{ "ruleSet": "…" }`), `POST /api/models/:id/scans/import` (a desktop
+`ScanResult`; `?anyway=1` for another model's scan).

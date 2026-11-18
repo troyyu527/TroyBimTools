@@ -54,6 +54,15 @@ export function App() {
           {server.kind === 'down' && `Server not reachable (${server.message})`}
         </p>
       </header>
+      {server.kind === 'up' && !apsReady && (
+        <p role="alert" className="banner">
+          APS isn't configured, so models can't be uploaded, checked or shown in 3D. Set APS_CLIENT_ID, APS_CLIENT_SECRET,
+          APS_BUCKET and DA_NICKNAME in the server's .env (see .env.example) and restart it. Models already checked are still listed.
+        </p>
+      )}
+      {server.kind === 'down' && (
+        <p role="alert" className="banner">The server isn't answering. Start it with <code>npm run dev</code>, then reload this page.</p>
+      )}
       {server.kind === 'up' && route.page === 'home' && <HomePage apsReady={apsReady} navigate={navigate} />}
       {server.kind === 'up' && route.page === 'model' && <ModelPage key={route.id} id={route.id} apsReady={apsReady} />}
       {server.kind === 'up' && route.page === 'usage' && <UsagePage />}

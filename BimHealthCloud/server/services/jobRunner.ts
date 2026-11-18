@@ -3,7 +3,6 @@
  * usage meter first; progress is polled with back-off; every state is saved in the store, so `resumeAll`
  * picks jobs up again after a server restart.
  */
-import { readFile } from 'node:fs/promises';
 import type { Stage } from '../../shared/api.ts';
 import {
   isActive, MAX_ATTEMPTS, next, pollDelayMs, retryDelayMs, STAGE_TIMEOUT_MS, type JobEvent, type JobState,
@@ -29,8 +28,10 @@ export interface RunnerDeps {
   meter: UsageMeter;
   /** Fully qualified activity id, e.g. "nick.HealthCheck+prod". */
   activityId: string;
-  /** Rule set name → rules.json path. */
-  ruleFiles: Record<string, string>;
+  /** A rule set's rules.json text; null for an unknown name (services/ruleSets.ts). */
+  ruleContent: (ruleSet: string) => string | null;
+  /** Reads a work item's report (a signed URL); fetch by default. */
+  fetchText?: (url: string) => Promise<string>;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   log?: (level: 'info' | 'warn' | 'error', message: string) => void;
@@ -56,7 +57,14 @@ type StepResult = { wait: number } | 'done';
 const WORK_ITEM_URL_MINUTES = 120;
 
 export function createJobRunner(deps: RunnerDeps): JobRunner {
-  const { store, aps, meter, activityId, ruleFiles } = deps;
+  const { store, aps, meter, activityId, ruleContent } = deps;
+  const fetchText = deps.fetchText ?? (async (url: string) => {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return response.text();
+  });
   const now = deps.now ?? Date.now;
   const wakers = new Set<() => void>();
   // the default sleep ends early on stop(), so shutting down doesn't wait out a 30 s poll delay
@@ -130,7 +138,8 @@ export function createJobRunner(deps: RunnerDeps): JobRunner {
           return { wait: 0 };
         }
         if (translation?.status === 'failed' || translation?.status === 'timeout') {
-          return fail(job, `Model Derivative couldn't translate the model (manifest status "${translation.status}").`);
+          const why = translation.messages.map((m) => `\n${m}`).join('');
+          return fail(job, `Model Derivative couldn't translate the model (status "${translation.status}"). Is it a Revit 2025 or older model that opens without errors?${why}`);
         }
         if (elapsed(job) > STAGE_TIMEOUT_MS.translating) {
           return fail(job, `The translation took longer than ${STAGE_TIMEOUT_MS.translating / 60_000} minutes.`);
@@ -139,16 +148,16 @@ export function createJobRunner(deps: RunnerDeps): JobRunner {
       }
 
       case 'viewable': {
-        const rulesFile = ruleFiles[job.ruleSet];
-        if (!rulesFile) {
-          return fail(job, `Unknown rule set "${job.ruleSet}".`);
+        const rules = ruleContent(job.ruleSet);
+        if (rules === null) {
+          return fail(job, `The rule set "${job.ruleSet}" doesn't exist any more.`);
         }
         const budget = meter.check('automation');
         if (!budget.ok) {
           return block(job, budget.message);
         }
         const rulesKey = `jobs/${job.id}/rules.json`;
-        await aps.oss.upload(rulesKey, await readFile(rulesFile));
+        await aps.oss.upload(rulesKey, Buffer.from(rules, 'utf8'));
         const workItemId = await aps.designAutomation.startWorkItem(activityId, {
           [ARGS.model]: { url: await aps.oss.signedUrl(version.objectKey, 'read', WORK_ITEM_URL_MINUTES), verb: 'get' },
           [ARGS.rules]: { url: await aps.oss.signedUrl(rulesKey, 'read', WORK_ITEM_URL_MINUTES), verb: 'get' },
@@ -175,7 +184,7 @@ export function createJobRunner(deps: RunnerDeps): JobRunner {
           meter.settle(job.usageId, processingMinutes(item) ?? elapsed(job) / 60_000);
         }
         if (item.status !== 'success') {
-          return fail(job, `The Design Automation work item ${item.id} ended with "${item.status}" (its report is in the developer hub's work item log).`);
+          return fail(job, `${workItemFailure(item.status)} (work item ${item.id}, "${item.status}").\n${await reportSays(item.reportUrl)}`);
         }
         const scanMs = elapsed(job);
         const storeStarted = now();
@@ -235,6 +244,18 @@ export function createJobRunner(deps: RunnerDeps): JobRunner {
     }
   }
 
+  /** What the report says went wrong (reportLines), or why it couldn't be read. */
+  async function reportSays(url: string | undefined): Promise<string> {
+    if (!url) {
+      return 'Design Automation gave no report.';
+    }
+    try {
+      return `From the report:\n${reportLines(await fetchText(url))}`;
+    } catch (error) {
+      return `The report couldn't be read (${errorMessage(error)}).`;
+    }
+  }
+
   const runner: JobRunner = {
     start(jobId) {
       if (stopping || running.has(jobId)) {
@@ -281,6 +302,8 @@ export function createJobRunner(deps: RunnerDeps): JobRunner {
 
 const resultKey = (job: JobRecord) => `jobs/${job.id}/scan-result.json`;
 
+
+
 /** Processing time of a finished work item, from its stats (download start → finish), in minutes. */
 export function processingMinutes(item: WorkItemStatus): number | null {
   const from = Date.parse(String(item.stats?.timeDownloadStarted ?? item.stats?.timeQueued ?? ''));
@@ -302,4 +325,44 @@ export function isTransient(error: unknown): boolean {
 /** The message only: SDK errors carry the request (and its token) in other fields, which must never be logged. */
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** What a failed work item status means for the user. */
+export function workItemFailure(status: string): string {
+  switch (status) {
+    case 'failedDownload':
+      return "Design Automation couldn't download the model or the rules";
+    case 'failedInstructions':
+      return "Revit couldn't open the model, or the check failed inside Revit (a model saved in a Revit newer than 2025 does this)";
+    case 'failedUpload':
+      return "The check ran, but its result couldn't be saved";
+    case 'failedLimitProcessingTime':
+      return 'The check ran longer than Design Automation allows';
+    case 'failedLimitDataSize':
+      return 'The model or the result is larger than Design Automation allows';
+    case 'cancelled':
+      return 'The work item was cancelled';
+    default:
+      return 'The check in Design Automation failed';
+  }
+}
+
+/** A report line that says what went wrong (not a stack frame). */
+const TELLING = /exception|error|fail|RESULT:/i;
+
+/**
+ * What a work item's report says went wrong: its exception, error and result lines (without timestamps or
+ * stack frames), or its last lines when it has none. The JSON status block Design Automation appends is
+ * left out (only metrics). URLs lose their query: signed URLs carry tokens.
+ */
+export function reportLines(report: string, count = 8): string {
+  const all = report.split(/\r?\n/);
+  const statusAt = all.findIndex((l) => /\]\s*Job Status:\s*$/.test(l));
+  const lines = (statusAt >= 0 ? all.slice(0, statusAt) : all)
+    .map((l) => l.replace(/^\[[^\]]*\]\s*/, '').trim())
+    .filter((l) => l !== '' && !l.startsWith('at '));
+  const telling = lines.filter((l) => TELLING.test(l));
+  return (telling.length > 0 ? telling : lines).slice(-count)
+    .map((l) => l.replace(/(https?:\/\/[^\s?'"]+)\?[^\s'"]*/g, '$1?…').slice(0, 300))
+    .join('\n');
 }
