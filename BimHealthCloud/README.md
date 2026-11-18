@@ -6,8 +6,8 @@ Services (APS) Design Automation runs the **same rule engine** as the
 the model in the APS Viewer with the failing elements colored by severity. One engine, two hosts.
 Part of [Troy BIM Tools](../README.md).
 
-**Status:** in progress. The server pipeline works end to end (upload → translate → check → store, with a
-usage log and a budget); the dashboard comes next.
+**Status:** in progress. Upload, the cloud check and the dashboard work end to end; rule sets, importing a
+desktop scan and the remaining error states come next.
 
 | Folder | What it is |
 |--------|------------|
@@ -38,6 +38,16 @@ headless Revit 2025 and writes `scan-result.json`, the same format the add-in ex
 plan: its Client ID and Secret, a bucket name of your choice (unique across APS, lowercase) and a
 Design Automation nickname (letters and digits). The secret stays on the server; the browser only gets a
 short-lived `viewables:read` token for the Viewer. Everything runs on `127.0.0.1` only.
+
+## The dashboard
+
+Open `http://127.0.0.1:5173`, pick a `.rvt` and upload it; the model page follows the job until the check is
+done. It then shows the score with its change since the previous scan, the counts per severity, the score
+trend, the model in the APS Viewer with every element colored by its worst issue (critical red, warning
+amber, info blue; the legend turns each color on and off), and the issue table (filter by severity,
+category or text; sort by any column). Clicking an issue selects its element, isolates it with the rest of
+the model ghosted and zooms to it; clicking an element in the model highlights its issues in the table.
+**Usage** lists this month's metered APS calls and the budget.
 
 ## How a check runs
 
