@@ -1,6 +1,7 @@
 /** 2-legged APS tokens (Client Credentials), cached per scope set until shortly before they expire. */
 import { AuthenticationClient, type Scopes } from '@aps_sdk/authentication';
 import type { ApsConfig } from '../config.ts';
+import { quietSdkManager } from './sdk.ts';
 
 export interface ApsToken {
   accessToken: string;
@@ -46,6 +47,6 @@ export function createApsAuth(request: TokenRequest, now: () => number = Date.no
 
 /** The real token request through Autodesk's SDK. */
 export function sdkTokenRequest(aps: ApsConfig): TokenRequest {
-  const client = new AuthenticationClient();
+  const client = new AuthenticationClient({ sdkManager: quietSdkManager() });
   return (scopes) => client.getTwoLeggedToken(aps.clientId, aps.clientSecret, scopes);
 }

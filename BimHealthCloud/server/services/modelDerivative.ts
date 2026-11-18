@@ -1,6 +1,7 @@
 /** Model Derivative: translate an uploaded model to SVF2 for the Viewer and read the translation's progress. */
 import { ModelDerivativeClient, OutputType, View } from '@aps_sdk/model-derivative';
 import type { ApsAuth } from './apsAuth.ts';
+import { quietSdkManager } from './sdk.ts';
 
 export interface Translation {
   /** "pending" | "inprogress" | "success" | "failed" | "timeout" (Model Derivative's manifest status). */
@@ -16,7 +17,7 @@ export interface ModelDerivative {
   translation(urn: string): Promise<Translation | null>;
 }
 
-export function createModelDerivative(auth: ApsAuth, client = new ModelDerivativeClient()): ModelDerivative {
+export function createModelDerivative(auth: ApsAuth, client = new ModelDerivativeClient({ sdkManager: quietSdkManager() })): ModelDerivative {
   const token = async () => (await auth.getToken(['data:read', 'data:write', 'data:create'])).accessToken;
 
   return {

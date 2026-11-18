@@ -1,19 +1,30 @@
-/** Server entry: reads .env, creates the APS services and the app, and listens on localhost only (N5). */
-import { createApp } from './app.ts';
-import { loadConfig, readEnvFile } from './config.ts';
-import { createApsAuth, sdkTokenRequest } from './services/apsAuth.ts';
+/** Server entry: wires the server from .env and listens on localhost only (N5); unfinished jobs continue. */
+import { createServer } from './server.ts';
+import { errorMessage } from './services/jobRunner.ts';
 
-readEnvFile();
-const config = loadConfig();
-const auth = config.aps ? createApsAuth(sdkTokenRequest(config.aps)) : null;
-const app = createApp({ config, auth, logger: true });
+const { config, app, oss, runner, close } = createServer();
+
+async function shutDown(): Promise<void> {
+  await close();
+  process.exit(0);
+}
+process.once('SIGINT', shutDown);
+process.once('SIGTERM', shutDown);
 
 try {
   await app.listen({ host: '127.0.0.1', port: config.port });
   if (!config.aps) {
     app.log.warn('APS not configured: fill in .env (see .env.example) before uploading models.');
   }
+  if (oss) {
+    try {
+      app.log.info(`OSS bucket ${config.aps!.bucket}: ${await oss.ensureBucket()}.`);
+    } catch (error) {
+      app.log.warn(`OSS bucket check failed: ${errorMessage(error)}`);
+    }
+  }
+  runner?.resumeAll();
 } catch (error) {
-  app.log.error(error);
+  app.log.error(errorMessage(error));
   process.exit(1);
 }

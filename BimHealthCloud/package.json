@@ -13,7 +13,8 @@
     "test": "vitest run",
     "lint": "tsc --noEmit",
     "bundle": "dotnet publish bundle -c Release",
-    "da:setup": "node server/daSetup.ts"
+    "da:setup": "node server/daSetup.ts",
+    "aps:smoke": "node server/apsSmoke.ts"
   },
   "dependencies": {
     "@aps_sdk/authentication": "1.0.1",
