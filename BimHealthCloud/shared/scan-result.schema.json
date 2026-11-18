@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://troybimtools.local/scan-result.schema.json",
+  "title": "ScanResult",
+  "description": "One health scan, as written by ModelHealthChecker.Engine (ScanResultJson, schema version 2): the add-in's export and the Design Automation bundle's scan-result.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "modelTitle", "revitVersion", "scope", "ruleSetName", "ruleSetVersion", "startedUtc", "durationMs", "elementCount", "score", "counts", "issues", "ruleProblems"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "modelTitle": { "type": "string" },
+    "revitVersion": { "type": "string" },
+    "scope": { "type": "string", "description": "\"model\", \"view: <name>\" or \"selection\"" },
+    "ruleSetName": { "type": "string" },
+    "ruleSetVersion": { "type": "string" },
+    "startedUtc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}" },
+    "durationMs": { "type": "integer", "minimum": 0 },
+    "elementCount": { "type": "integer", "minimum": 0 },
+    "score": { "type": "number", "minimum": 0, "maximum": 100 },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["critical", "warning", "info"],
+      "properties": {
+        "critical": { "type": "integer", "minimum": 0 },
+        "warning": { "type": "integer", "minimum": 0 },
+        "info": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "issues": { "type": "array", "items": { "$ref": "#/definitions/issue" } },
+    "ruleProblems": { "type": "array", "items": { "$ref": "#/definitions/ruleProblem" } }
+  },
+  "definitions": {
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "kind", "severity", "elementId", "uniqueId", "category", "familyName", "typeName", "levelName", "typeId", "parameterName", "parameterKey", "isTypeParameter", "value", "message", "detail"],
+      "properties": {
+        "ruleId": { "type": "string", "minLength": 1 },
+        "kind": {
+          "enum": ["missingParameter", "missingValue", "invalidFormat", "notAllowed", "outOfRange", "noType", "duplicateMark", "revitWarning", "importedCad", "inPlaceFamily", "unplacedRoom", "notEnclosedRoom", "openEnd", "notOnCircuit"]
+        },
+        "severity": { "enum": ["critical", "warning", "info"] },
+        "elementId": { "type": "integer" },
+        "uniqueId": { "type": "string", "description": "Revit UniqueId; the Viewer's externalId" },
+        "category": { "type": "string" },
+        "familyName": { "type": ["string", "null"] },
+        "typeName": { "type": ["string", "null"] },
+        "levelName": { "type": ["string", "null"] },
+        "typeId": { "type": ["integer", "null"] },
+        "parameterName": { "type": ["string", "null"] },
+        "parameterKey": { "type": ["string", "null"] },
+        "isTypeParameter": { "type": "boolean" },
+        "value": { "type": ["string", "null"] },
+        "message": { "type": "string" },
+        "detail": { "type": ["string", "null"] }
+      }
+    },
+    "ruleProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "source", "message"],
+      "properties": {
+        "ruleId": { "type": ["string", "null"] },
+        "source": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    }
+  }
+}

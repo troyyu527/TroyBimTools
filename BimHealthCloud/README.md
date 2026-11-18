@@ -6,8 +6,8 @@ Services (APS) Design Automation runs the **same rule engine** as the
 the model in the APS Viewer with the failing elements colored by severity. One engine, two hosts.
 Part of [Troy BIM Tools](../README.md).
 
-**Status:** in progress. Upload, translation, the Viewer and a first Design Automation job work; the
-health engine in the bundle comes next.
+**Status:** in progress. Upload, translation, the Viewer and the health check in Design Automation
+work; the job pipeline and the dashboard come next.
 
 | Folder | What it is |
 |--------|------------|
@@ -25,7 +25,12 @@ npm install
 copy .env.example .env      # then fill in your APS app's values (below)
 npm run dev                 # http://127.0.0.1:5173
 npm run bundle              # builds bundle/bin/HealthBundle.zip for Design Automation
+npm run da:setup            # registers the nickname, the bundle and the HealthCheck activity (after each bundle)
 ```
+
+The bundle runs the Model Health Checker's own engine (`../ModelHealthChecker/Engine`) in Autodesk's
+headless Revit 2025 and writes `scan-result.json`, the same format the add-in exports
+(`shared/scan-result.schema.json`). It only reads the model.
 
 `.env` needs an APS **Server-to-Server** app (Client Credentials) in a developer hub on the APS Free
 plan: its Client ID and Secret, a bucket name of your choice (unique across APS, lowercase) and a

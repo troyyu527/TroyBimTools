@@ -2,7 +2,7 @@
 
   <!--
     The Design Automation app bundle: runs in a headless Revit 2025 in the cloud, so RevitAPI only
-    (no RevitAPIUI, no WPF). The Model Health Checker's engine is referenced from Step 2.
+    (no RevitAPIUI, no WPF). It runs the Model Health Checker's engine, the same project the add-in uses.
     `dotnet publish -c Release` (npm run bundle) also writes bin/HealthBundle.zip, the file uploaded to
     Design Automation: HealthBundle.bundle/PackageContents.xml + Contents/ (DLLs and the .addin).
   -->
@@ -14,6 +14,10 @@
 
   <ItemGroup>
     <PackageReference Include="Autodesk.Forge.DesignAutomation.Revit" Version="2025.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ModelHealthChecker\Engine\ModelHealthChecker.Engine.csproj" />
   </ItemGroup>
 
   <ItemGroup>
