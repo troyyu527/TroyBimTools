@@ -6,11 +6,16 @@
     <Project Path="Common/TroyBimTools.Common.csproj" />
   </Folder>
   <Folder Name="/ModelHealthChecker/" />
+  <Folder Name="/RevitBimAiAgent/">
+    <Project Path="RevitBimAiAgent/AgentHost/RevitBimAiAgent.AgentHost.csproj" />
+    <Project Path="RevitBimAiAgent/Protocol/RevitBimAiAgent.Protocol.csproj" />
+  </Folder>
   <Folder Name="/ModelHealthChecker/Engine/">
     <Project Path="ModelHealthChecker/Engine/ModelHealthChecker.Engine.csproj" />
   </Folder>
   <Project Path="ModelHealthChecker/ModelHealthChecker.csproj" />
   <Project Path="AutoSheetGenerator/AutoSheetGenerator.csproj" />
   <Project Path="ParameterSyncPro/ParameterSyncPro.csproj" />
+  <Project Path="RevitBimAiAgent/RevitBimAiAgent.csproj" />
   <Project Path="SmartAutoDimensioner/SmartAutoDimensioner.csproj" />
 </Solution>

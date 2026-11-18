@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The messages the add-in and the Agent Host exchange over the named pipe. No packages: it loads into Revit. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>RevitBimAiAgent.Protocol</RootNamespace>
+  </PropertyGroup>
+
+</Project>

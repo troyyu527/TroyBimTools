@@ -1,7 +1,8 @@
 # Troy BIM Tools
 
 Revit 2025 add-ins and an Autodesk Platform Services (APS) app that show automation across the Revit API:
-parameters, sheets, dimensions, model checking, and running the same checking engine in the cloud.
+parameters, sheets, dimensions, model checking, running the same checking engine in the cloud, and an
+offline AI assistant inside Revit.
 
 **Status:** in progress.
 
@@ -12,6 +13,7 @@ parameters, sheets, dimensions, model checking, and running the same checking en
 | `AutoSheetGenerator/` | Creates sheets with title blocks and views from a list, and exports PDF/DWG |
 | `SmartAutoDimensioner/` | Places dimension strings for grids, walls and openings in the active view |
 | `BimHealthCloud/` | Web app: upload a model, view it in 3D and check it in the cloud with Design Automation |
+| `RevitBimAiAgent/` | An offline AI assistant in Revit: a local model, the project's own MCP server, and every change previewed before it is applied (in progress) |
 | `Common/` | Code shared by the add-ins |
 
 ## Build
