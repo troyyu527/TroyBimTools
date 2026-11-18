@@ -3,6 +3,8 @@
   <!--
     The Design Automation app bundle: runs in a headless Revit 2025 in the cloud, so RevitAPI only
     (no RevitAPIUI, no WPF). The Model Health Checker's engine is referenced from Step 2.
+    `dotnet publish -c Release` (npm run bundle) also writes bin/HealthBundle.zip, the file uploaded to
+    Design Automation: HealthBundle.bundle/PackageContents.xml + Contents/ (DLLs and the .addin).
   -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -11,7 +13,29 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="HealthBundle.Tests" />
+    <PackageReference Include="Autodesk.Forge.DesignAutomation.Revit" Version="2025.0.1" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HealthBundle.Tests" />
+    <None Include="HealthBundle.addin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="PackageContents.xml" />
+  </ItemGroup>
+
+  <Target Name="ZipBundle" AfterTargets="Publish">
+    <PropertyGroup>
+      <BundleStage>$(BaseIntermediateOutputPath)bundle-stage\</BundleStage>
+      <BundleRoot>$(BundleStage)HealthBundle.bundle\</BundleRoot>
+      <BundleZip>$(MSBuildProjectDirectory)\bin\HealthBundle.zip</BundleZip>
+    </PropertyGroup>
+    <ItemGroup>
+      <BundleContents Include="$(PublishDir)*.dll;$(PublishDir)*.addin" />
+    </ItemGroup>
+    <RemoveDir Directories="$(BundleStage)" />
+    <Copy SourceFiles="PackageContents.xml" DestinationFolder="$(BundleRoot)" />
+    <Copy SourceFiles="@(BundleContents)" DestinationFolder="$(BundleRoot)Contents" />
+    <ZipDirectory SourceDirectory="$(BundleStage)" DestinationFile="$(BundleZip)" Overwrite="true" />
+    <Message Importance="high" Text="Bundle: $(BundleZip)" />
+  </Target>
 
 </Project>

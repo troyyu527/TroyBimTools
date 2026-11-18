@@ -35,6 +35,13 @@ body {
   color: var(--muted);
 }
 
+.viewer {
+  position: relative;
+  height: 70vh;
+  min-height: 360px;
+  border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+}
+
 .status.up {
   color: var(--ok);
 }

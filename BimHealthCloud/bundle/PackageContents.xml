@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design Automation app bundle manifest: which add-in to load for which Revit version. -->
+<ApplicationPackage SchemaVersion="1.0" Name="HealthBundle" Description="Runs the Model Health Checker engine in Design Automation" Author="Troy BIM Tools">
+  <CompanyDetails Name="Troy BIM Tools" />
+  <Components Description="Revit 2025">
+    <RuntimeRequirements SeriesMin="R2025" SeriesMax="R2025" Platform="Revit" OS="Win64" />
+    <ComponentEntry LoadOnRevitStartup="True" LoadOnCommandInvocation="False" AppDescription="BIM Health Cloud bundle" ModuleName="./Contents/HealthBundle.addin" AppName="HealthBundle" />
+  </Components>
+</ApplicationPackage>

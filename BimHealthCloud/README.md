@@ -6,7 +6,8 @@ Services (APS) Design Automation runs the **same rule engine** as the
 the model in the APS Viewer with the failing elements colored by severity. One engine, two hosts.
 Part of [Troy BIM Tools](../README.md).
 
-**Status:** in progress. The app and the bundle build; APS calls come next.
+**Status:** in progress. Upload, translation, the Viewer and a first Design Automation job work; the
+health engine in the bundle comes next.
 
 | Folder | What it is |
 |--------|------------|
@@ -21,9 +22,12 @@ Requires Node.js 24 or newer; the bundle needs the .NET 8 SDK and Revit 2025 ins
 
 ```
 npm install
-copy .env.example .env      # APS values can stay empty for now
+copy .env.example .env      # then fill in your APS app's values (below)
 npm run dev                 # http://127.0.0.1:5173
-dotnet build bundle
+npm run bundle              # builds bundle/bin/HealthBundle.zip for Design Automation
 ```
 
-Everything runs on `127.0.0.1` only.
+`.env` needs an APS **Server-to-Server** app (Client Credentials) in a developer hub on the APS Free
+plan: its Client ID and Secret, a bucket name of your choice (unique across APS, lowercase) and a
+Design Automation nickname (letters and digits). The secret stays on the server; the browser only gets a
+short-lived `viewables:read` token for the Viewer. Everything runs on `127.0.0.1` only.

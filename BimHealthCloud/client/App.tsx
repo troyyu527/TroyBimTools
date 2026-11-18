@@ -2,11 +2,14 @@
 import { useEffect, useState } from 'react';
 import type { HealthAnswer } from '../shared/health.ts';
 import { getHealth } from './services/api.ts';
+import { ViewerPanel } from './components/ViewerPanel.tsx';
 
 type ServerState = { kind: 'checking' } | { kind: 'up'; health: HealthAnswer } | { kind: 'down'; message: string };
 
 export function App() {
   const [server, setServer] = useState<ServerState>({ kind: 'checking' });
+  // Step 1 spike: ?urn=<base64url urn> shows a translated model; the upload page replaces this in Step 4
+  const urn = new URLSearchParams(window.location.search).get('urn');
 
   useEffect(() => {
     let live = true;
@@ -27,6 +30,7 @@ export function App() {
         {server.kind === 'up' && `Server running · APS ${server.health.aps}`}
         {server.kind === 'down' && `Server not reachable (${server.message})`}
       </p>
+      {urn && server.kind === 'up' && server.health.aps === 'configured' && <ViewerPanel urn={urn} />}
     </main>
   );
 }

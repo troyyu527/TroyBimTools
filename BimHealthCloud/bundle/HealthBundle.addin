@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Loads the bundle in Design Automation's headless Revit (a DB application: no UI). -->
+<RevitAddIns>
+  <AddIn Type="DBApplication">
+    <Name>BIM Health Cloud bundle</Name>
+    <Assembly>.\HealthBundle.dll</Assembly>
+    <AddInId>6B1D2E7A-4C3F-4E8B-9A15-2F0C7D9E3B61</AddInId>
+    <FullClassName>BimHealthCloud.Bundle.HealthBundleApp</FullClassName>
+    <VendorId>TroyBimTools</VendorId>
+    <VendorDescription>Troy BIM Tools</VendorDescription>
+  </AddIn>
+</RevitAddIns>
