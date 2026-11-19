@@ -56,7 +56,7 @@ public static class DiffBuilder
                 // an empty cell); only an empty cell where the model has a value asks for a change.
                 ParseResult parsed = IsEmpty(cell) && IsEmpty(current) ? ParseResult.Valid(CellValue.Empty)
                     : column.HeaderUnit == modelColumn.UnitLabel
-                        ? ValueParser.Parse(cell, modelColumn.Parameter, modelColumn.IsYesNo, culture)
+                        ? ValueParser.Parse(cell, modelColumn.Parameter.StorageType, modelColumn.IsYesNo, culture)
                         : ParseResult.Invalid($"The header's unit is {column.HeaderUnit ?? "none"}, the project now uses {modelColumn.UnitLabel ?? "none"}; export again");
 
                 if (column.IsType)

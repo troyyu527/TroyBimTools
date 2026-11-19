@@ -37,13 +37,3 @@ public sealed record SheetRow(
     string? TypeName,
     IReadOnlyDictionary<string, CellValue> Values,
     long? TypeId = null);
-
-/// <summary>A cell: a number (in the column's display unit) or text; both null means empty.</summary>
-public sealed record CellValue(double? Number, string? Text)
-{
-    public static CellValue Empty { get; } = new(null, null);
-
-    public static CellValue Of(double number) => new(number, null);
-
-    public static CellValue Of(string? text) => new(null, text);
-}

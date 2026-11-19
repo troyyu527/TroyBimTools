@@ -1,19 +1,19 @@
 using System.Globalization;
 
-namespace ParameterSyncPro.Models;
+namespace TroyBimTools.Common.Parameters;
 
 /// <summary>
-/// Turns a workbook cell into the value a parameter can take (F7), by storage type: text as is; numbers
-/// (in the column's display unit) from a number cell or from text in the user's culture, then invariant;
-/// whole numbers for Integer; Yes/No for Yes/No parameters. Pure: unit conversion to Revit's internal units
-/// happens when the change is applied.
+/// Turns a value (a workbook cell, or text the user typed) into the value a parameter can take, by storage
+/// type ("String", "Double", "Integer", "ElementId"): text as is; numbers (in the display unit) from a number
+/// or from text in the user's culture, then invariant; whole numbers for Integer; Yes/No for Yes/No parameters.
+/// Pure: unit conversion to Revit's internal units is <see cref="ParameterUnits"/>' job.
 /// </summary>
 public static class ValueParser
 {
-    public static ParseResult Parse(CellValue cell, ParameterInfo parameter, bool isYesNo, CultureInfo culture)
+    public static ParseResult Parse(CellValue cell, string storageType, bool isYesNo, CultureInfo culture)
     {
         bool empty = cell.Number is null && string.IsNullOrWhiteSpace(cell.Text);
-        switch (parameter.StorageType)
+        switch (storageType)
         {
             case "String":
                 return ParseResult.Valid(CellValue.Of(cell.Number is { } n ? n.ToString(CultureInfo.InvariantCulture) : cell.Text ?? ""));

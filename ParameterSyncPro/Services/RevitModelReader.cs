@@ -118,50 +118,15 @@ public sealed class RevitModelReader
     /// The unit numbers are written in: the project's display unit, except composite ones that aren't a
     /// single number (feet-and-fractional-inches → feet, fractional inches → inches, m+cm → meters).
     /// </summary>
-    internal static ForgeTypeId? NumericUnit(Units units, ParameterInfo p)
-    {
-        if (p.StorageType != "Double" || p.SpecTypeId is null)
-        {
-            return null;
-        }
-
-        var spec = new ForgeTypeId(p.SpecTypeId);
-        if (!UnitUtils.IsMeasurableSpec(spec))
-        {
-            return null;
-        }
-
-        ForgeTypeId unit = units.GetFormatOptions(spec).GetUnitTypeId();
-        return unit.TypeId == UnitTypeId.FeetFractionalInches.TypeId ? UnitTypeId.Feet
-            : unit.TypeId == UnitTypeId.FractionalInches.TypeId ? UnitTypeId.Inches
-            : unit.TypeId == UnitTypeId.MetersCentimeters.TypeId ? UnitTypeId.Meters
-            : unit;
-    }
+    internal static ForgeTypeId? NumericUnit(Units units, ParameterInfo p) => ParameterUnits.NumericUnit(units, p.StorageType, p.SpecTypeId);
 
     /// <summary>A parameter's value now, in the same form the export and the preview use (display units, Yes/No).</summary>
     internal static CellValue CurrentValue(Units units, Parameter parameter, ParameterInfo info) =>
         CellOf(parameter, NumericUnit(units, info), IsYesNo(info));
 
-    private static bool IsYesNo(ParameterInfo p) =>
-        p.StorageType == "Integer" && p.SpecTypeId == SpecTypeId.Boolean.YesNo.TypeId;
+    private static bool IsYesNo(ParameterInfo p) => ParameterUnits.IsYesNo(p.StorageType, p.SpecTypeId);
 
-    private static CellValue CellOf(Parameter parameter, ForgeTypeId? unit, bool isYesNo)
-    {
-        if (!parameter.HasValue)
-        {
-            return CellValue.Empty;
-        }
-
-        return parameter.StorageType switch
-        {
-            StorageType.Double when unit is not null => CellValue.Of(UnitUtils.ConvertFromInternalUnits(parameter.AsDouble(), unit)),
-            StorageType.Double => CellValue.Of(parameter.AsDouble()),
-            StorageType.Integer when isYesNo => CellValue.Of(parameter.AsInteger() == 1 ? "Yes" : "No"),
-            StorageType.Integer => CellValue.Of(parameter.AsInteger()),
-            StorageType.String => CellValue.Of(parameter.AsString()),
-            _ => CellValue.Of(parameter.AsValueString()), // ElementId: the name Revit shows (read-only column)
-        };
-    }
+    private static CellValue CellOf(Parameter parameter, ForgeTypeId? unit, bool isYesNo) => ParameterUnits.ValueOf(parameter, unit, isYesNo);
 
     /// <summary>The element's parameters by key; the first wins when two share a name-only key.</summary>
     private static Dictionary<string, Parameter> ParametersByKey(Element element)

@@ -40,4 +40,9 @@
     <Delete Files="$(RevitAddinsDir)ParameterSyncPro.addin" />
   </Target>
 
+  <!-- Value parsing and units are shared with the AI Agent (Common). -->
+  <ItemGroup>
+    <Using Include="TroyBimTools.Common.Parameters" />
+  </ItemGroup>
+
 </Project>

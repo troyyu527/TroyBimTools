@@ -181,14 +181,7 @@ public sealed class RevitParameterWriter
             bool set;
             try
             {
-                set = parameter.StorageType switch
-                {
-                    StorageType.String => parameter.Set(change.Value.Text ?? ""),
-                    StorageType.Double => parameter.Set(ToInternal(units, change.Parameter, change.Value.Number!.Value)),
-                    StorageType.Integer when change.Value.Text is "Yes" or "No" => parameter.Set(change.Value.Text == "Yes" ? 1 : 0),
-                    StorageType.Integer => parameter.Set((int)Math.Round(change.Value.Number!.Value)),
-                    _ => false,
-                };
+                set = ParameterUnits.Set(parameter, change.Value, RevitModelReader.NumericUnit(units, change.Parameter));
             }
             catch (Autodesk.Revit.Exceptions.ApplicationException ex)
             {
@@ -203,10 +196,6 @@ public sealed class RevitParameterWriter
 
         return null;
     }
-
-    /// <summary>Display number → Revit's internal units, with the same unit the export wrote in.</summary>
-    private static double ToInternal(Units units, ParameterInfo parameter, double value) =>
-        RevitModelReader.NumericUnit(units, parameter) is { } unit ? UnitUtils.ConvertToInternalUnits(value, unit) : value;
 
     private static string? OwnedByOthers(Document doc, Element element)
     {
