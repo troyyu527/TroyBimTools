@@ -21,6 +21,9 @@ public class App : IExternalApplication
     internal FileLog Log { get; private set; } = null!;
     internal RevitRequestHandler Requests { get; private set; } = null!;
     internal AgentPipeServer Pipe { get; private set; } = null!;
+
+    /// <summary>Runs the hosts' tool calls (the in-Revit checks call it directly to time each tool).</summary>
+    internal RevitToolExecutor Tools { get; private set; } = null!;
     internal HostLauncher Launcher { get; private set; } = null!;
 
     /// <summary>The pane's view model (the in-Revit checks drive the pane through it, like a user would).</summary>
@@ -59,8 +62,8 @@ public class App : IExternalApplication
     {
         Requests = RevitRequestHandler.Create(ProjectName, Log);
         string pipeName = ProtocolInfo.PipeName(Environment.ProcessId);
-        var tools = new RevitToolExecutor(Requests);
-        Pipe = new AgentPipeServer(pipeName, tools.RunAsync, Log.Info);
+        Tools = new RevitToolExecutor(Requests);
+        Pipe = new AgentPipeServer(pipeName, Tools.RunAsync, Log.Info);
         Pipe.Start();
         Launcher = new HostLauncher(HostLauncher.DefaultHostPath, pipeName, Log.Info);
 

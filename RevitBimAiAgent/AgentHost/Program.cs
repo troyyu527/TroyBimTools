@@ -49,7 +49,7 @@ public static class Program
         {
             await using RevitBridge revit = RevitBridge.ForPipe(pipe, HostRoles.Pane, log);
             // Ready to answer before connecting: the pane shows "Agent ready" (and may send a question) on connect
-            await using InProcessMcp mcp = await InProcessMcp.StartAsync(RevitReadTools.Create(revit), CancellationToken.None).ConfigureAwait(false);
+            await using InProcessMcp mcp = await InProcessMcp.StartAsync(RevitMcp.Tools(revit), RevitMcp.Resources(revit), CancellationToken.None).ConfigureAwait(false);
             IList<McpClientTool> tools = await mcp.Client.ListToolsAsync().ConfigureAwait(false);
             log.Info($"MCP tools: {string.Join(", ", tools.Select(t => t.Name))}");
             using IChatClient chat = ChatClientFactory.Create(model);
@@ -78,7 +78,8 @@ public static class Program
         builder.Logging.ClearProviders();
         builder.Services.AddMcpServer(options => options.ServerInfo = InProcessMcp.ServerInfo)
             .WithHttpTransport()
-            .WithTools(RevitReadTools.Create(revit));
+            .WithTools(RevitMcp.Tools(revit))
+            .WithResources(RevitMcp.Resources(revit));
         WebApplication app = builder.Build();
         app.MapMcp("/mcp");
         log.Info($"{VersionText()}; MCP over HTTP at {url}mcp");
@@ -96,7 +97,8 @@ public static class Program
         builder.Logging.ClearProviders();
         builder.Services.AddMcpServer(options => options.ServerInfo = InProcessMcp.ServerInfo)
             .WithStdioServerTransport()
-            .WithTools(RevitReadTools.Create(revit));
+            .WithTools(RevitMcp.Tools(revit))
+            .WithResources(RevitMcp.Resources(revit));
         log.Info($"{VersionText()}; MCP over stdio");
         await builder.Build().RunAsync().ConfigureAwait(false);
         return 0;

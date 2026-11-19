@@ -26,10 +26,27 @@ public static class HostRoles
     public const string Mcp = "mcp";
 }
 
-/// <summary>The Revit tools the add-in runs for the host.</summary>
+/// <summary>
+/// The Revit tools the add-in runs for the host (the MCP tools have the same names). Arguments and results are
+/// the records in ReadTools.cs. A tool's error meant for the user is an <see cref="InvalidOperationException"/>.
+/// </summary>
 public static class ToolNames
 {
     public const string GetRevitContext = "get_revit_context";
+    public const string FindElements = "find_elements";
+    public const string GetParameters = "get_parameters";
+    public const string ListLevels = "list_levels";
+    public const string ListGrids = "list_grids";
+    public const string ListTypes = "list_types";
+    public const string ListViews = "list_views";
+    public const string GetSelection = "get_selection";
+    public const string SelectElements = "select_elements";
+    public const string ZoomTo = "zoom_to";
+    public const string IsolateTemporary = "isolate_temporary";
+    public const string ResetIsolation = "reset_isolation";
+
+    /// <summary>Pipe only: the counts behind the revit://model/summary resource.</summary>
+    public const string GetModelSummary = "get_model_summary";
 }
 
 /// <summary>The hello both sides send: protocol version, and the host's role.</summary>

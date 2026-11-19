@@ -7,8 +7,9 @@ as one undo step. Code questions are answered from your own local index of the b
 citations. All Revit actions are offered by the project's own MCP server, so the pane and any other MCP
 client use the same tools. Part of [Troy BIM Tools](../README.md).
 
-**Status:** in progress — the pane talks to a local model, which reads the active view through the
-project's MCP server (one tool so far, `get_revit_context`).
+**Status:** in progress — the pane talks to a local model, which reads the model through the project's
+MCP server: finding elements, reading parameters, listing levels, grids, types and views, and selecting,
+zooming to or temporarily isolating elements.
 
 ## Design
 
@@ -47,6 +48,15 @@ Other MCP clients reach the same tools while Revit runs with the pane open:
 AgentHost\RevitBimAiAgent.AgentHost.exe --http [--port 5281]   # http://127.0.0.1:5281/mcp
 AgentHost\RevitBimAiAgent.AgentHost.exe --stdio                # for clients that start the server
 ```
+
+| MCP | What it offers |
+|-----|----------------|
+| Read tools | `get_revit_context`, `find_elements` (category, level, parameter condition), `get_parameters`, `list_levels`, `list_grids`, `list_types`, `list_views`, `get_selection` |
+| View tools | `select_elements`, `zoom_to`, `isolate_temporary`, `reset_isolation` (they change what you see, never the model) |
+| Resources | `revit://model/summary`, `revit://levels`, `revit://grids`, `revit://selection` (JSON) |
+
+Lists return at most 50 rows with the total count. Lengths are in millimetres; values as Revit shows them
+are in the model's units.
 
 Logs: `%LOCALAPPDATA%\TroyBimTools\RevitBimAiAgent\logs\`.
 

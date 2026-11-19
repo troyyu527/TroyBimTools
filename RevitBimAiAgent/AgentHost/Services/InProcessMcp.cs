@@ -28,7 +28,10 @@ public sealed class InProcessMcp : IAsyncDisposable
     /// <summary>The name and version our MCP server reports, here and over HTTP and stdio.</summary>
     public static Implementation ServerInfo { get; } = new() { Name = "revit-bim-ai-agent", Title = "Revit BIM AI Agent", Version = "0.1.0" };
 
-    public static async Task<InProcessMcp> StartAsync(IEnumerable<McpServerTool> tools, CancellationToken cancellationToken)
+    public static Task<InProcessMcp> StartAsync(IEnumerable<McpServerTool> tools, CancellationToken cancellationToken) =>
+        StartAsync(tools, [], cancellationToken);
+
+    public static async Task<InProcessMcp> StartAsync(IEnumerable<McpServerTool> tools, IEnumerable<McpServerResource> resources, CancellationToken cancellationToken)
     {
         var toServer = new Pipe();
         var toClient = new Pipe();
@@ -36,6 +39,11 @@ public sealed class InProcessMcp : IAsyncDisposable
         foreach (McpServerTool tool in tools)
         {
             options.ToolCollection.Add(tool);
+        }
+
+        foreach (McpServerResource resource in resources)
+        {
+            (options.ResourceCollection ??= []).Add(resource);
         }
 
         var stop = new CancellationTokenSource();
