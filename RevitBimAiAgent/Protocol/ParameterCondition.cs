@@ -31,9 +31,10 @@ public sealed record ParameterCondition(string Parameter, string Op, string? Val
     {
         if (string.IsNullOrWhiteSpace(parameter))
         {
-            if (!string.IsNullOrWhiteSpace(op) || !string.IsNullOrWhiteSpace(value))
+            // A comparison alone, with nothing to compare, means no condition (small models send "op": "equals" with a type)
+            if (!string.IsNullOrWhiteSpace(value))
             {
-                throw new InvalidOperationException("A condition needs the parameter's name.");
+                throw new InvalidOperationException("A condition needs the parameter's name (for a type name, use \"type\").");
             }
 
             return null;

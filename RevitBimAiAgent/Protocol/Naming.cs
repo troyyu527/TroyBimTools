@@ -43,6 +43,34 @@ public static class Naming
     }
 
     /// <summary>Orders names as people do: "2" before "10", "A" before "B" (grids, levels, marks).</summary>
+    /// <summary>
+    /// The type a requested type name means: the one named exactly (any case), else the only one containing it.
+    /// When several contain it, the error names them and the model has to ask which one (F6): in Step 3's probe the
+    /// model ignored a note saying so and selected them all. Throws when none matches.
+    /// </summary>
+    public static string MatchType(string requested, IEnumerable<string> typeNames)
+    {
+        string wanted = requested.Trim();
+        string[] names = typeNames.Distinct(StringComparer.Ordinal).Order(Natural).ToArray();
+        string[] exact = names.Where(n => string.Equals(n, wanted, StringComparison.OrdinalIgnoreCase)).ToArray();
+        string[] matched = exact.Length > 0 ? exact : names.Where(n => n.Contains(wanted, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return matched.Length switch
+        {
+            0 => throw new InvalidOperationException($"No type is named or contains \"{wanted}\". list_types shows the types."),
+            1 => matched[0],
+            _ => throw new InvalidOperationException(
+                $"{matched.Length} types contain \"{wanted}\": {string.Join(", ", matched.Take(10))}{(matched.Length > 10 ? ", …" : "")}. " +
+                "Ask the user which one they mean."),
+        };
+    }
+
+    /// <summary>
+    /// The order of list_types: most used first (a 50-row page then holds the types that matter; Snowdon has 62
+    /// door types), then by family and name.
+    /// </summary>
+    public static IEnumerable<TypeInfo> MostUsedFirst(IEnumerable<TypeInfo> types) =>
+        types.OrderByDescending(t => t.Instances).ThenBy(t => t.Family, Natural).ThenBy(t => t.Name, Natural).ThenBy(t => t.Id);
+
     public static readonly IComparer<string> Natural = Comparer<string>.Create(CompareNatural);
 
     private static string Normalize(string name) => string.Join(' ', name.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));

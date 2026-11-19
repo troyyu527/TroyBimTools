@@ -52,8 +52,14 @@ public static class Program
             await using InProcessMcp mcp = await InProcessMcp.StartAsync(RevitMcp.Tools(revit), RevitMcp.Resources(revit), CancellationToken.None).ConfigureAwait(false);
             IList<McpClientTool> tools = await mcp.Client.ListToolsAsync().ConfigureAwait(false);
             log.Info($"MCP tools: {string.Join(", ", tools.Select(t => t.Name))}");
-            using IChatClient chat = ChatClientFactory.Create(model);
-            revit.ChatHandler = new AgentRunner(chat, [.. tools], log).AskAsync;
+            using var models = new OllamaModels();
+            var trace = TraceLog.ForThisProcess();
+            using var agent = new PaneAgent(revit, [.. tools], model, ChatClientFactory.Create, models, trace, log);
+            log.Info($"Trace: {trace.FilePath}");
+            // Load the model while the user types the first question (it took 12 s cold in Step 1)
+            agent.Preload();
+            revit.ChatHandler = agent.RunAsync;
+            revit.ModelsHandler = agent.ModelsAsync;
             await revit.ConnectAsync(CancellationToken.None).ConfigureAwait(false);
             await revit.Disconnected.ConfigureAwait(false);
             log.Info("Revit closed the pipe; exiting");
@@ -84,8 +90,20 @@ public static class Program
         app.MapMcp("/mcp");
         log.Info($"{VersionText()}; MCP over HTTP at {url}mcp");
         Console.Error.WriteLine($"MCP server: {url}mcp (Ctrl+C stops it)");
-        await app.RunAsync().ConfigureAwait(false);
-        return 0;
+        try
+        {
+            await app.RunAsync().ConfigureAwait(false);
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
+        {
+            // Found in Step 3: Windows Defender held port 5282 for an outgoing connection (access denied); a port in
+            // use comes as an IOException. Either way the host died without a word in its log.
+            string message = $"Port {command.Port} can't be used ({ex.Message}). Choose another with --port.";
+            log.Error(message, ex);
+            Console.Error.WriteLine(message);
+            return 1;
+        }
     }
 
     /// <summary>Our MCP server over stdio, for a client that starts this host itself. Nothing else may write to stdout.</summary>

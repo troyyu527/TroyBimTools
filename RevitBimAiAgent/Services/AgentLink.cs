@@ -1,3 +1,5 @@
+using RevitBimAiAgent.Protocol;
+
 namespace RevitBimAiAgent.Services;
 
 /// <summary>The real agent: the host process (<see cref="HostLauncher"/>) reached over the pipe (<see cref="AgentPipeServer"/>).</summary>
@@ -23,9 +25,15 @@ public sealed class AgentLink : IAgentLink
 
     public void Restart() => _launcher.Restart();
 
-    public Task<string> AskAsync(string text, CancellationToken cancellationToken)
+    public Task<AgentEvent> AskAsync(ChatTurn turn, Action<AgentEvent> onStep, CancellationToken cancellationToken)
     {
         _launcher.EnsureStarted();
-        return _pipe.AskAsync(text, HostStartTimeout, cancellationToken);
+        return _pipe.AskAsync(turn, onStep, HostStartTimeout, cancellationToken);
+    }
+
+    public Task<ModelList> ModelsAsync(string? select, CancellationToken cancellationToken)
+    {
+        _launcher.EnsureStarted();
+        return _pipe.ModelsAsync(select, HostStartTimeout, cancellationToken);
     }
 }

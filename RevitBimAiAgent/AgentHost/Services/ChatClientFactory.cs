@@ -4,14 +4,11 @@ using OllamaSharp.Models;
 
 namespace RevitBimAiAgent.AgentHost.Services;
 
-/// <summary>Creates the chat client for a local Ollama model, with tool calling and a fixed limit on tool rounds.</summary>
+/// <summary>Creates the chat client for a local Ollama model. Tool calls are run by <see cref="AgentRunner"/>'s own loop.</summary>
 public static class ChatClientFactory
 {
     /// <summary>Until the evals (Step 8) pick the default.</summary>
     public const string DefaultModel = "qwen3:8b";
-
-    /// <summary>A loop stops after this many rounds of tool calls (runaway calls).</summary>
-    public const int MaxToolRounds = 6;
 
     /// <summary>
     /// The context window asked of Ollama: system prompt, tools, a few code chunks and the conversation fit in
@@ -31,11 +28,6 @@ public static class ChatClientFactory
         HttpClient http = LoopbackHttp.Create(LoopbackHttp.Ollama, TimeSpan.FromMinutes(5));
         IChatClient ollama = new OllamaApiClient(http, model);
         return ollama.AsBuilder()
-            .UseFunctionInvocation(configure: invoker =>
-            {
-                invoker.MaximumIterationsPerRequest = MaxToolRounds;
-                invoker.IncludeDetailedErrors = true; // the tool's error text goes back to the model
-            })
             .ConfigureOptions(options =>
             {
                 options.AddOllamaOption(OllamaOption.NumCtx, ContextTokens);

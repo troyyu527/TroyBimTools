@@ -8,7 +8,8 @@ namespace RevitBimAiAgent.Protocol;
 /// <param name="Parameter">Only elements whose parameter matches: its name ("Mark", "Fire Rating"), a built-in name or a shared-parameter GUID.</param>
 /// <param name="Op">One of <see cref="ConditionOps.All"/>; default "equals" with a value, "has_value" without.</param>
 /// <param name="Value">The value to compare with, in project units ("20" = 20 ft in a feet model) or with units ("6 m").</param>
-public sealed record FindElementsArgs(string Category, string? Level = null, string? Parameter = null, string? Op = null, string? Value = null);
+/// <param name="Type">Only elements of this type (<see cref="Naming.MatchType"/>: its exact name, or a part only one type contains).</param>
+public sealed record FindElementsArgs(string Category, string? Level = null, string? Parameter = null, string? Op = null, string? Value = null, string? Type = null);
 
 /// <param name="Ids">Element ids (at most 50).</param>
 /// <param name="Names">Parameter names to read; none = every instance parameter with a value.</param>

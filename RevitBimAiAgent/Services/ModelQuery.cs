@@ -47,7 +47,12 @@ public static class ModelQuery
         ElementId? levelId = args.Level is null ? null : FindLevel(doc, args.Level).Id;
         var valueNumbers = new Dictionary<string, double?>();
 
-        IEnumerable<Element> found = new FilteredElementCollector(doc).OfCategoryId(category.Id).WhereElementIsNotElementType()
+        List<Element> inCategory = new FilteredElementCollector(doc).OfCategoryId(category.Id).WhereElementIsNotElementType().ToList();
+        string? TypeName(Element e) => (doc.GetElement(e.GetTypeId()) as ElementType)?.Name;
+        string? type = args.Type is null ? null : Naming.MatchType(args.Type, inCategory.Select(TypeName).OfType<string>());
+
+        IEnumerable<Element> found = inCategory
+            .Where(e => type is null || TypeName(e) == type)
             .Where(e => levelId is null || LevelIdOf(e) == levelId)
             .Where(e => condition is null || Matches(doc, e, condition, valueNumbers))
             .OrderBy(e => e.Id.Value);
@@ -139,10 +144,9 @@ public static class ModelQuery
         Dictionary<ElementId, int> counts = new FilteredElementCollector(doc).OfCategoryId(category.Id).WhereElementIsNotElementType()
             .GroupBy(e => e.GetTypeId())
             .ToDictionary(g => g.Key, g => g.Count());
-        return new FilteredElementCollector(doc).OfCategoryId(category.Id).WhereElementIsElementType()
+        return Naming.MostUsedFirst(new FilteredElementCollector(doc).OfCategoryId(category.Id).WhereElementIsElementType()
             .Cast<ElementType>()
-            .OrderBy(t => t.FamilyName, Naming.Natural).ThenBy(t => t.Name, Naming.Natural).ThenBy(t => t.Id.Value)
-            .Select(t => new TypeInfo(t.Id.Value, t.FamilyName, t.Name, counts.GetValueOrDefault(t.Id)));
+            .Select(t => new TypeInfo(t.Id.Value, t.FamilyName, t.Name, counts.GetValueOrDefault(t.Id))));
     }
 
     public static IEnumerable<ViewInfo> ViewRows(Document doc, string? viewType)

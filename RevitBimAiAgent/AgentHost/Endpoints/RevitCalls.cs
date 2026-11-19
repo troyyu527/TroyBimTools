@@ -35,14 +35,26 @@ internal sealed class RevitCalls(IRevitBridge revit)
 /// <summary>Everything our MCP server offers, bound to one bridge, for any transport (in-process, HTTP, stdio).</summary>
 public static class RevitMcp
 {
+    /// <summary>
+    /// Results as plain JSON text: quotes in names stay quotes. The default encoder writes 36" as 36", which
+    /// a small model copied into its answers (Step 3 probe). The text goes to models and MCP clients, never HTML.
+    /// </summary>
+    private static readonly JsonSerializerOptions ResultJson = new(McpJsonUtilities.DefaultOptions)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     public static IReadOnlyList<McpServerTool> Tools(IRevitBridge revit) =>
     [
-        .. Bind<McpServerToolAttribute, McpServerTool>(new RevitReadTools(revit), (m, t) => McpServerTool.Create(m, t)),
-        .. Bind<McpServerToolAttribute, McpServerTool>(new RevitViewTools(revit), (m, t) => McpServerTool.Create(m, t)),
+        .. Bind<McpServerToolAttribute, McpServerTool>(new RevitReadTools(revit), Create),
+        .. Bind<McpServerToolAttribute, McpServerTool>(new RevitViewTools(revit), Create),
     ];
 
     public static IReadOnlyList<McpServerResource> Resources(IRevitBridge revit) =>
         Bind<McpServerResourceAttribute, McpServerResource>(new RevitResources(revit), (m, t) => McpServerResource.Create(m, t));
+
+    private static McpServerTool Create(MethodInfo method, object target) =>
+        McpServerTool.Create(method, target, new McpServerToolCreateOptions { SerializerOptions = ResultJson });
 
     private static List<TItem> Bind<TAttribute, TItem>(object target, Func<MethodInfo, object, TItem> create)
         where TAttribute : Attribute =>

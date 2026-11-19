@@ -12,11 +12,23 @@ public static class MessageTypes
     /// <summary>Add-in → host: the tool's result (Body) or Error.</summary>
     public const string ToolResult = "tool_result";
 
-    /// <summary>Add-in → host (the pane's host only): the user's text, Body = a string.</summary>
+    /// <summary>Add-in → host (the pane's host only): Body = a <see cref="ChatTurn"/>.</summary>
     public const string Chat = "chat";
 
-    /// <summary>Host → add-in: the agent's answer to a chat (Body = a string) or Error.</summary>
+    /// <summary>Host → add-in, while it answers a chat (same Id): Body = an <see cref="AgentEvent"/>.</summary>
+    public const string ChatEvent = "chat_event";
+
+    /// <summary>Host → add-in: the turn is over (same Id); Body = the final <see cref="AgentEvent"/> (answer or question), or Error.</summary>
     public const string ChatReply = "chat_reply";
+
+    /// <summary>Add-in → host: the user clicked Stop; Id = the chat's.</summary>
+    public const string ChatCancel = "chat_cancel";
+
+    /// <summary>Add-in → host: list the installed models (Body empty) or switch to one (Body = its name); answered by <see cref="ModelsReply"/>.</summary>
+    public const string Models = "models";
+
+    /// <summary>Host → add-in (same Id): Body = a <see cref="ModelList"/>, or Error.</summary>
+    public const string ModelsReply = "models_reply";
 }
 
 /// <summary>The roles a host connects in: the pane's own host, or one started by an outside MCP client.</summary>

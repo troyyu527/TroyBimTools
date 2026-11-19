@@ -9,17 +9,17 @@ namespace RevitBimAiAgent.Services;
 /// <summary>
 /// The add-in's end of the pipe: serves "TroyBimTools.RevitBimAiAgent.&lt;Revit pid&gt;" to this user only,
 /// runs the tool calls of every connected host (the pane's, or one started by an MCP client), and sends the
-/// pane's chat to the pane's host. No Revit API here: tools run through <see cref="RevitToolExecutor"/>.
+/// pane's chat, Stop and model picker to the pane's host. No Revit API here: tools run through <see cref="RevitToolExecutor"/>.
 /// </summary>
 public sealed class AgentPipeServer : IDisposable
 {
     private readonly Func<string, JsonElement?, Task<JsonElement>> _runTool;
     private readonly Action<string> _log;
     private readonly CancellationTokenSource _stop = new();
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> _chats = new();
+    private readonly ConcurrentDictionary<string, Waiting> _waiting = new();
     private Connection? _pane;
     private TaskCompletionSource<Connection> _paneConnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private int _nextChat;
+    private int _nextId;
 
     /// <param name="pipeName">From <see cref="ProtocolInfo.PipeName"/>.</param>
     /// <param name="runTool">Runs a tool (on Revit's thread) and returns its JSON result; an exception's message goes back as the error.</param>
@@ -39,33 +39,70 @@ public sealed class AgentPipeServer : IDisposable
     /// <summary>Starts accepting hosts in the background.</summary>
     public void Start() => _ = Task.Run(AcceptLoopAsync);
 
-    /// <summary>Sends the user's text to the pane's host and waits for the agent's answer.</summary>
+    /// <summary>
+    /// Sends the user's turn to the pane's host; <paramref name="onStep"/> gets the agent's steps as they happen (on a
+    /// pipe thread). Returns the final answer or question. Cancelling sends Stop: the host ends the turn with "Stopped.".
+    /// </summary>
     /// <param name="connectTimeout">How long to wait for the pane's host to connect (it may be starting).</param>
-    public async Task<string> AskAsync(string text, TimeSpan connectTimeout, CancellationToken cancellationToken)
+    public async Task<AgentEvent> AskAsync(ChatTurn turn, Action<AgentEvent> onStep, TimeSpan connectTimeout, CancellationToken cancellationToken)
     {
-        Connection pane;
+        Connection pane = await PaneAsync(connectTimeout, cancellationToken).ConfigureAwait(false);
+        string id = NextId();
+        var waiting = new Waiting(onStep);
+        _waiting[id] = waiting;
         try
         {
-            pane = await _paneConnected.Task.WaitAsync(connectTimeout, cancellationToken).ConfigureAwait(false);
+            await pane.WriteAsync(new PipeMessage { Type = MessageTypes.Chat, Id = id, Body = PipeMessage.ToBody(turn) }, cancellationToken).ConfigureAwait(false);
+            // Stop: the host cancels the turn and answers "Stopped." (or the pane gives up after a few seconds)
+            using CancellationTokenRegistration stop = cancellationToken.Register(() =>
+            {
+                _ = pane.WriteAsync(new PipeMessage { Type = MessageTypes.ChatCancel, Id = id }, CancellationToken.None);
+                _ = Task.Delay(StopGrace).ContinueWith(_ => waiting.Reply.TrySetException(new InvalidOperationException("Stopped.")), TaskScheduler.Default);
+            });
+            PipeMessage reply = await waiting.Reply.Task.ConfigureAwait(false);
+            return reply.Error is not null ? throw new InvalidOperationException(reply.Error) : reply.BodyAs<AgentEvent>();
+        }
+        finally
+        {
+            _waiting.TryRemove(id, out _);
+        }
+    }
+
+    /// <summary>The installed models and the current one; with <paramref name="select"/>, switches the agent to that model.</summary>
+    public async Task<ModelList> ModelsAsync(string? select, TimeSpan connectTimeout, CancellationToken cancellationToken)
+    {
+        Connection pane = await PaneAsync(connectTimeout, cancellationToken).ConfigureAwait(false);
+        string id = NextId();
+        var waiting = new Waiting(_ => { });
+        _waiting[id] = waiting;
+        try
+        {
+            await pane.WriteAsync(new PipeMessage { Type = MessageTypes.Models, Id = id, Body = select is null ? null : PipeMessage.ToBody(select) }, cancellationToken).ConfigureAwait(false);
+            PipeMessage reply = await waiting.Reply.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+            return reply.Error is not null ? throw new InvalidOperationException(reply.Error) : reply.BodyAs<ModelList>();
+        }
+        finally
+        {
+            _waiting.TryRemove(id, out _);
+        }
+    }
+
+    /// <summary>After Stop, how long the pane waits for the host to confirm before it stops waiting anyway.</summary>
+    public static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(5);
+
+    private async Task<Connection> PaneAsync(TimeSpan connectTimeout, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _paneConnected.Task.WaitAsync(connectTimeout, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             throw new InvalidOperationException("The agent isn't running. Click Restart.");
         }
-
-        string id = Interlocked.Increment(ref _nextChat).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _chats[id] = answer;
-        try
-        {
-            await pane.WriteAsync(new PipeMessage { Type = MessageTypes.Chat, Id = id, Body = PipeMessage.ToBody(text) }, cancellationToken).ConfigureAwait(false);
-            return await answer.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _chats.TryRemove(id, out _);
-        }
     }
+
+    private string NextId() => Interlocked.Increment(ref _nextId).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public void Dispose()
     {
@@ -135,16 +172,13 @@ public sealed class AgentPipeServer : IDisposable
                 {
                     _ = RunToolAsync(connection, message);
                 }
-                else if (message.Type == MessageTypes.ChatReply && _chats.TryGetValue(message.Id, out TaskCompletionSource<string>? waiting))
+                else if (message.Type == MessageTypes.ChatEvent && _waiting.TryGetValue(message.Id, out Waiting? chat))
                 {
-                    if (message.Error is not null)
-                    {
-                        waiting.TrySetException(new InvalidOperationException(message.Error));
-                    }
-                    else
-                    {
-                        waiting.TrySetResult(message.BodyAs<string>());
-                    }
+                    chat.OnStep(message.BodyAs<AgentEvent>());
+                }
+                else if (message.Type is MessageTypes.ChatReply or MessageTypes.ModelsReply && _waiting.TryGetValue(message.Id, out Waiting? waiting))
+                {
+                    waiting.Reply.TrySetResult(message);
                 }
             }
         }
@@ -162,9 +196,9 @@ public sealed class AgentPipeServer : IDisposable
             {
                 _pane = null;
                 _paneConnected = new TaskCompletionSource<Connection>(TaskCreationOptions.RunContinuationsAsynchronously);
-                foreach (TaskCompletionSource<string> waiting in _chats.Values)
+                foreach (Waiting waiting in _waiting.Values)
                 {
-                    waiting.TrySetException(new InvalidOperationException("The agent stopped before it answered."));
+                    waiting.Reply.TrySetException(new InvalidOperationException("The agent stopped before it answered."));
                 }
 
                 PaneConnectionChanged?.Invoke(false);
@@ -195,6 +229,14 @@ public sealed class AgentPipeServer : IDisposable
         {
             _log($"Tool result not sent: {ex.Message}");
         }
+    }
+
+    /// <summary>A request waiting for the pane's host: its reply, and (chat) where its steps go.</summary>
+    private sealed class Waiting(Action<AgentEvent> onStep)
+    {
+        public Action<AgentEvent> OnStep { get; } = onStep;
+
+        public TaskCompletionSource<PipeMessage> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     /// <summary>One connected host: its stream and a lock so replies from several tasks never interleave.</summary>

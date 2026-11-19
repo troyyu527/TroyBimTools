@@ -20,16 +20,17 @@ public sealed class RevitReadTools(IRevitBridge revit)
         _calls.Call<RevitContext>(ToolNames.GetRevitContext, null, cancellationToken);
 
     [McpServerTool(Name = ToolNames.FindElements, Title = "Find elements", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Finds elements of one category, optionally on one level and with a parameter condition. Returns id, name, family, type and level " +
+    [Description("Finds elements of one category, optionally on one level, of one type and with a parameter condition. Returns id, name, family, type and level " +
         "(at most 50 rows, with the total count). Example: walls on Level 2 whose Fire Rating equals 1 HR.")]
     public Task<RowPage<ElementRow>> FindElements(
         [Description("Category, e.g. Walls, Doors, Windows, Floors, Rooms, Columns, Structural Columns, Stairs.")] string category,
-        [Description("Only elements on this level (its name, e.g. \"Level 2\").")] string? level = null,
+        [Description("Only elements on this level: its whole name, e.g. \"Level 2\" or \"L1 - Block 43\".")] string? level = null,
         [Description("Parameter to filter on, by its name in Revit (e.g. \"Mark\", \"Fire Rating\", \"Length\").")] string? parameter = null,
         [Description("Comparison: equals, not_equals, contains, greater_than, less_than, has_value, is_empty. Default: equals with a value, has_value without.")] string? op = null,
         [Description("Value to compare with, in the model's units or with units (\"20\", \"6 m\", \"1 HR\").")] string? value = null,
+        [Description("Only when the user names a type: its name, or a part of it that only one type contains.")] string? type = null,
         CancellationToken cancellationToken = default) =>
-        _calls.Call<RowPage<ElementRow>>(ToolNames.FindElements, new FindElementsArgs(category, level, parameter, op, value), cancellationToken);
+        _calls.Call<RowPage<ElementRow>>(ToolNames.FindElements, new FindElementsArgs(category, level, parameter, op, value, type), cancellationToken);
 
     [McpServerTool(Name = ToolNames.GetParameters, Title = "Get parameters", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Reads parameter values of elements by id (at most 50), as Revit shows them. Without names: every instance parameter that has a value. " +
@@ -51,7 +52,7 @@ public sealed class RevitReadTools(IRevitBridge revit)
         _calls.Call<RowPage<GridInfo>>(ToolNames.ListGrids, null, cancellationToken);
 
     [McpServerTool(Name = ToolNames.ListTypes, Title = "List types", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("The family types of one category (e.g. the wall types, door types) and how many elements use each.")]
+    [Description("The family types of one category (e.g. the wall types, door types) and how many elements use each, most used first.")]
     public Task<RowPage<TypeInfo>> ListTypes(
         [Description("Category, e.g. Walls, Doors, Columns.")] string category,
         CancellationToken cancellationToken = default) =>

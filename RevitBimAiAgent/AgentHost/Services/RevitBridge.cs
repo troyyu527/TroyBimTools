@@ -22,6 +22,7 @@ public sealed class RevitBridge : IRevitBridge, IAsyncDisposable
     private readonly SemaphoreSlim _connectGate = new(1, 1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<PipeMessage>> _pending = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _chats = new();
     private readonly CancellationTokenSource _stopping = new();
     private Stream? _stream;
     private Task _disconnected = Task.CompletedTask;
@@ -36,8 +37,11 @@ public sealed class RevitBridge : IRevitBridge, IAsyncDisposable
         _log = log;
     }
 
-    /// <summary>The pane's host answers chat messages with this (the user's text → the agent's answer).</summary>
-    public Func<string, CancellationToken, Task<string>>? ChatHandler { get; set; }
+    /// <summary>The pane's host answers chat turns with this: the agent's steps, the last one ending the turn.</summary>
+    public Func<ChatTurn, CancellationToken, IAsyncEnumerable<AgentEvent>>? ChatHandler { get; set; }
+
+    /// <summary>The pane's model picker: list the models (null) or switch to one.</summary>
+    public Func<string?, CancellationToken, Task<ModelList>>? ModelsHandler { get; set; }
 
     /// <summary>Completes when the current connection closes (Revit closed or the pipe broke).</summary>
     public Task Disconnected => _disconnected;
@@ -186,6 +190,14 @@ public sealed class RevitBridge : IRevitBridge, IAsyncDisposable
                 {
                     _ = AnswerChatAsync(stream, message);
                 }
+                else if (message.Type == MessageTypes.ChatCancel && _chats.TryGetValue(message.Id, out CancellationTokenSource? running))
+                {
+                    running.Cancel();
+                }
+                else if (message.Type == MessageTypes.Models)
+                {
+                    _ = AnswerModelsAsync(stream, message);
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or InvalidDataException or JsonException)
@@ -209,8 +221,11 @@ public sealed class RevitBridge : IRevitBridge, IAsyncDisposable
         }
     }
 
+    /// <summary>Streams the agent's steps as chat events and ends with the reply (the final answer or question, or the error).</summary>
     private async Task AnswerChatAsync(Stream stream, PipeMessage chat)
     {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+        _chats[chat.Id] = stop;
         PipeMessage reply;
         try
         {
@@ -219,22 +234,81 @@ public sealed class RevitBridge : IRevitBridge, IAsyncDisposable
                 throw new InvalidOperationException("This host doesn't answer chat messages.");
             }
 
-            string answer = await ChatHandler(chat.BodyAs<string>(), _stopping.Token).ConfigureAwait(false);
-            reply = new PipeMessage { Type = MessageTypes.ChatReply, Id = chat.Id, Body = PipeMessage.ToBody(answer) };
+            AgentEvent? last = null;
+            await foreach (AgentEvent step in ChatHandler(chat.BodyAs<ChatTurn>(), stop.Token).ConfigureAwait(false))
+            {
+                if (AgentEventKinds.EndsTurn(step.Kind))
+                {
+                    last = step;
+                    break;
+                }
+
+                await WriteAsync(stream, new PipeMessage { Type = MessageTypes.ChatEvent, Id = chat.Id, Body = PipeMessage.ToBody(step) }, _stopping.Token).ConfigureAwait(false);
+            }
+
+            reply = last is null || last.Kind == AgentEventKinds.Error
+                ? new PipeMessage { Type = MessageTypes.ChatReply, Id = chat.Id, Error = last?.Text ?? "The agent ended without an answer." }
+                : new PipeMessage { Type = MessageTypes.ChatReply, Id = chat.Id, Body = PipeMessage.ToBody(last) };
+        }
+        catch (Exception ex) when (ex is not IOException and not ObjectDisposedException)
+        {
+            if (!_stopping.IsCancellationRequested)
+            {
+                _log?.Error("Chat failed", ex);
+            }
+
+            reply = new PipeMessage { Type = MessageTypes.ChatReply, Id = chat.Id, Error = stop.IsCancellationRequested ? "Stopped." : ex.Message };
         }
         catch (Exception ex)
         {
-            _log?.Error("Chat failed", ex);
-            reply = new PipeMessage { Type = MessageTypes.ChatReply, Id = chat.Id, Error = ex.Message };
+            _log?.Info($"Chat ended: {ex.Message}");
+            return;
+        }
+        finally
+        {
+            _chats.TryRemove(chat.Id, out _);
         }
 
+        await SendReplyAsync(stream, reply).ConfigureAwait(false);
+    }
+
+    private async Task AnswerModelsAsync(Stream stream, PipeMessage request)
+    {
+        PipeMessage reply;
+        try
+        {
+            if (ModelsHandler is null)
+            {
+                throw new InvalidOperationException("This host has no model picker.");
+            }
+
+            string? select = request.Body is { ValueKind: JsonValueKind.String } body ? body.GetString() : null;
+            ModelList models = await ModelsHandler(select, _stopping.Token).ConfigureAwait(false);
+            reply = new PipeMessage { Type = MessageTypes.ModelsReply, Id = request.Id, Body = PipeMessage.ToBody(models) };
+        }
+        catch (Exception ex)
+        {
+            _log?.Info($"Models request failed: {ex.Message}");
+            reply = new PipeMessage
+            {
+                Type = MessageTypes.ModelsReply,
+                Id = request.Id,
+                Error = ex is HttpRequestException { StatusCode: null } ? "Ollama isn't answering at localhost:11434." : ex.Message,
+            };
+        }
+
+        await SendReplyAsync(stream, reply).ConfigureAwait(false);
+    }
+
+    private async Task SendReplyAsync(Stream stream, PipeMessage reply)
+    {
         try
         {
             await WriteAsync(stream, reply, _stopping.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
         {
-            _log?.Info($"Chat reply not sent: {ex.Message}");
+            _log?.Info($"Reply not sent: {ex.Message}");
         }
     }
 
