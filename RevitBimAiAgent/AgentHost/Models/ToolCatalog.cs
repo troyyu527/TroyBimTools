@@ -25,6 +25,13 @@ public static class ToolCatalog
         ToolNames.ZoomTo, ToolNames.ListTypes, ToolNames.GetSelection, ToolNames.ListLevels,
     ];
 
+    // Change tools make a plan the user applies in the pane; the read tools help find what to change
+    private static readonly string[] ChangeTools =
+    [
+        ToolNames.SetParameter, ToolNames.CreateColumnsAtGrids, ToolNames.CreateWallsBetweenGrids, ToolNames.CreateLevel,
+        ToolNames.GetSelection, ToolNames.FindElements, ToolNames.ListTypes, ToolNames.ListGrids, ToolNames.ListLevels, ToolNames.GetPlanStatus,
+    ];
+
     /// <summary>One line per tool, for the router's prompt.</summary>
     public static readonly IReadOnlyDictionary<string, string> Summaries = new Dictionary<string, string>
     {
@@ -40,6 +47,11 @@ public static class ToolCatalog
         [ToolNames.ZoomTo] = "zoom the view to elements",
         [ToolNames.IsolateTemporary] = "temporarily isolate elements in the view",
         [ToolNames.ResetIsolation] = "show everything again",
+        [ToolNames.SetParameter] = "plan a parameter value change on elements or the selection (applied in the pane)",
+        [ToolNames.CreateColumnsAtGrids] = "plan columns at grid intersections (applied in the pane)",
+        [ToolNames.CreateWallsBetweenGrids] = "plan walls between grid intersections (applied in the pane)",
+        [ToolNames.CreateLevel] = "plan a new level at an elevation (applied in the pane)",
+        [ToolNames.GetPlanStatus] = "whether a plan was applied or cancelled",
     };
 
     /// <summary>The tools <paramref name="intent"/> may use; empty when it needs none (or none exist yet).</summary>
@@ -47,6 +59,7 @@ public static class ToolCatalog
     {
         Intent.Read => ReadTools,
         Intent.ViewAction => ViewTools,
+        Intent.Change => ChangeTools,
         _ => [],
     };
 
@@ -71,8 +84,6 @@ public static class ToolCatalog
     /// </summary>
     public static string? FixedAnswer(Intent intent) => intent switch
     {
-        Intent.Change => "I can't change the model yet: this version only reads it and selects, zooms to or isolates elements. " +
-                         "Changes with a preview and Apply come in a later version.",
         Intent.CodeQuestion or Intent.CodeCheck => "Building-code questions and checks aren't available yet: the local code index comes in a later version.",
         Intent.HealthCheck => "Running the Model Health Checker from here isn't available yet; use its own pane for now.",
         Intent.OutOfScope => "I can only help with the Revit model that is open (and, later, building codes).",

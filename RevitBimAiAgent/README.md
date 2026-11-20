@@ -8,9 +8,11 @@ citations. All Revit actions are offered by the project's own MCP server, so the
 client use the same tools. Part of [Troy BIM Tools](../README.md).
 
 **Status:** in progress — you chat with a local model in the pane; it reads the model through the
-project's MCP server (finding elements, reading parameters, listing levels, grids, types and views) and
-selects, zooms to or temporarily isolates elements. Answers stream in, every step shows in the trace, and
-an unclear request gets a question back. Changing the model and building-code answers come later.
+project's MCP server (finding elements, reading parameters, listing levels, grids, types and views),
+selects, zooms to or temporarily isolates elements, and prepares changes: parameter values, columns at
+grid intersections, walls between them and new levels, each shown as a preview and applied only with
+Apply. Answers stream in, every step shows in the trace, and an unclear request gets a question back.
+Building-code answers come later.
 
 ## Design
 
@@ -50,6 +52,12 @@ with Revit and is restarted once if it stops.
 - **Trace** shows each step: the route (what kind of request it is and the tools offered), every tool call
   with its arguments, and each result with its time. The same steps are written, one JSON line each, to
   `%LOCALAPPDATA%\TroyBimTools\RevitBimAiAgent\traces\`.
+- **Changes** ("Place W10x33 columns at C-3 to C-6 on Level 2", "Set Fire Rating to 1 HR on the selected
+  doors", "Add a level Roof at 12000 mm") appear as a card in the pane and are drawn in the view (new
+  elements green, changed ones orange) before anything changes. **Apply** makes them as one undo step
+  named after the plan; **Cancel** drops them. Grids, levels, types and units are resolved by code, not by
+  the model: "C-3 to C-6" is every numbered grid from 3 to 6 along C, "A-1 to C-3" every intersection in
+  that block, and a value can carry its unit ("3000 mm", "10' 6\""). A plan changes at most 200 elements.
 - Each turn first picks the kind of request (a short call with structured output), then offers the model
   only the tools that kind needs (at most 6) and at most 6 tool calls. Tool arguments are checked before a
   call runs; a wrong call goes back to the model once. Values from the model are treated as data, never as
@@ -66,6 +74,7 @@ AgentHost\RevitBimAiAgent.AgentHost.exe --stdio                # for clients tha
 |-----|----------------|
 | Read tools | `get_revit_context`, `find_elements` (category, level, type, parameter condition), `get_parameters`, `list_levels`, `list_grids`, `list_types` (most used first), `list_views`, `get_selection` |
 | View tools | `select_elements`, `zoom_to`, `isolate_temporary`, `reset_isolation` (they change what you see, never the model) |
+| Change tools | `set_parameter`, `create_columns_at_grids`, `create_walls_between_grids`, `create_level` make a plan that waits for Apply in the pane, also when another MCP client asks; `get_plan_status` says whether it was applied |
 | Resources | `revit://model/summary`, `revit://levels`, `revit://grids`, `revit://selection` (JSON) |
 
 Lists return at most 50 rows with the total count. Lengths are in millimetres; values as Revit shows them

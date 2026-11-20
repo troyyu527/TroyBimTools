@@ -1,13 +1,17 @@
 using System.Text.Json;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using RevitBimAiAgent.Models;
 using RevitBimAiAgent.Protocol;
 using TroyBimTools.Common;
 
 namespace RevitBimAiAgent.Services;
 
-/// <summary>Runs the host's tool calls on Revit's thread (through the ExternalEvent queue) and returns their JSON.</summary>
-public sealed class RevitToolExecutor(RevitRequestHandler requests)
+/// <summary>
+/// Runs the host's tool calls on Revit's thread (through the ExternalEvent queue) and returns their JSON. Change tools
+/// only build a plan and show it in the pane (<see cref="PlanService"/>); the model changes on Apply there.
+/// </summary>
+public sealed class RevitToolExecutor(RevitRequestHandler requests, PlanService plans)
 {
     /// <summary>A request Revit hasn't started by then fails (a modal dialog or another command holds Revit).</summary>
     public static readonly TimeSpan RevitTimeout = TimeSpan.FromSeconds(10);
@@ -29,6 +33,11 @@ public sealed class RevitToolExecutor(RevitRequestHandler requests)
             ToolNames.ZoomTo => await WithArgs<ElementIdsArgs, ViewActionResult>(arguments, (app, a) => ViewActions.ZoomTo(UiDoc(app), a.Ids)).ConfigureAwait(false),
             ToolNames.IsolateTemporary => await WithArgs<ElementIdsArgs, ViewActionResult>(arguments, (app, a) => ViewActions.Isolate(UiDoc(app), a.Ids)).ConfigureAwait(false),
             ToolNames.ResetIsolation => await InRevit(app => ViewActions.ResetIsolation(UiDoc(app))).ConfigureAwait(false),
+            ToolNames.SetParameter => await WithArgs<SetParameterArgs, PlanProposal>(arguments, (app, a) => plans.Propose(app, (id, model) => ChangePlanBuilder.SetParameter(id, a, model))).ConfigureAwait(false),
+            ToolNames.CreateColumnsAtGrids => await WithArgs<CreateColumnsArgs, PlanProposal>(arguments, (app, a) => plans.Propose(app, (id, model) => ChangePlanBuilder.Columns(id, a, model))).ConfigureAwait(false),
+            ToolNames.CreateWallsBetweenGrids => await WithArgs<CreateWallsArgs, PlanProposal>(arguments, (app, a) => plans.Propose(app, (id, model) => ChangePlanBuilder.Walls(id, a, model))).ConfigureAwait(false),
+            ToolNames.CreateLevel => await WithArgs<CreateLevelArgs, PlanProposal>(arguments, (app, a) => plans.Propose(app, (id, model) => ChangePlanBuilder.Level(id, a, model))).ConfigureAwait(false),
+            ToolNames.GetPlanStatus => plans.Board.State(Args<PlanIdArgs>(arguments).PlanId),
             _ => throw new InvalidOperationException($"Unknown tool \"{tool}\"."),
         };
         return PipeMessage.ToBody(result);

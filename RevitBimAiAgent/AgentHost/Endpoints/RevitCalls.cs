@@ -48,6 +48,7 @@ public static class RevitMcp
     [
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitReadTools(revit), Create),
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitViewTools(revit), Create),
+        .. Bind<McpServerToolAttribute, McpServerTool>(new RevitChangeTools(revit), Create),
     ];
 
     public static IReadOnlyList<McpServerResource> Resources(IRevitBridge revit) =>

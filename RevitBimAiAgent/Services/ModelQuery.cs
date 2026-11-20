@@ -221,7 +221,9 @@ public static class ModelQuery
     public static Parameter? Lookup(Document doc, Element element, string name)
     {
         IReadOnlyList<LookupKey> keys = ParameterLookup.KeysFor(name);
-        Parameter? onElement = ParameterLookup.FirstFound(keys, key => Get(element, key));
+        // On the element, only a parameter it lists (as Properties shows): Revit also answers get_Parameter(FIRE_RATING) on a door
+        // instance with a hidden, empty one, which would hide the type's real Fire Rating.
+        Parameter? onElement = ParameterLookup.FirstFound(keys, key => Get(element, key) is { } p && Listed(element, p) ? p : null);
         if (onElement is not null)
         {
             return onElement;
@@ -339,6 +341,19 @@ public static class ModelQuery
         }
 
         return condition.PlainNumber();
+    }
+
+    private static bool Listed(Element element, Parameter parameter)
+    {
+        foreach (Parameter listed in element.Parameters)
+        {
+            if (listed.Id == parameter.Id)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static Parameter? Get(Element element, LookupKey key) => key.Kind switch

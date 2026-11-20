@@ -8,7 +8,8 @@ namespace RevitBimAiAgent.ViewModels;
 
 /// <summary>
 /// The agent pane: the chat (answers appear as the model writes them), Send and Stop, New chat, the model picker,
-/// the trace of the agent's steps, the agent's status and Restart.
+/// the trace of the agent's steps, the agent's status and Restart; the change plan waiting for Apply, and how each
+/// plan ended.
 /// </summary>
 public partial class AgentPaneViewModel : ObservableObject
 {
@@ -39,13 +40,24 @@ public partial class AgentPaneViewModel : ObservableObject
     [ObservableProperty]
     private string? _selectedModel;
 
+    /// <summary>The change plan waiting for Apply or Cancel; null when none waits.</summary>
+    [ObservableProperty]
+    private ChangePlanViewModel? _plan;
+
     /// <param name="agent">The agent.</param>
     /// <param name="onUi">Runs an action on the pane's thread (status events and the agent's steps arrive on background threads).</param>
-    public AgentPaneViewModel(IAgentLink agent, Action<Action> onUi)
+    /// <param name="plans">Where change plans arrive (from the agent or an outside MCP client); none in previews without Revit.</param>
+    /// <param name="planActions">Applies or cancels a plan in Revit.</param>
+    public AgentPaneViewModel(IAgentLink agent, Action<Action> onUi, PlanBoard? plans = null, IPlanActions? planActions = null)
     {
         _agent = agent;
         _onUi = onUi;
         _agent.StatusChanged += status => onUi(() => ShowStatus(status));
+        if (plans is not null && planActions is not null)
+        {
+            plans.Proposed += plan => onUi(() => Plan = new ChangePlanViewModel(plan, planActions));
+            plans.Closed += (plan, state) => onUi(() => PlanClosed(plan, state));
+        }
     }
 
     public ObservableCollection<MessageViewModel> Messages { get; } = [];
@@ -206,6 +218,17 @@ public partial class AgentPaneViewModel : ObservableObject
                 Trace.Add(new TraceItemViewModel($"← {step.Tool}{Duration(step)}{(step.Failed == true ? " (failed)" : "")}", step.Detail, step.Failed == true));
                 break;
         }
+    }
+
+    /// <summary>A plan ended: the card goes, and the chat says what happened (applied, cancelled, failed, replaced).</summary>
+    private void PlanClosed(ChangePlan plan, PlanState state)
+    {
+        if (Plan?.Id == plan.Id)
+        {
+            Plan = null;
+        }
+
+        Messages.Add(new MessageViewModel(Notice, state.Status == PlanStatus.Replaced ? $"\"{plan.Title}\" was replaced by a newer plan." : state.Message ?? state.Status));
     }
 
     private MessageViewModel Add(MessageViewModel message)

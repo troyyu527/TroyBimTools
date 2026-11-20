@@ -1,8 +1,9 @@
-<!-- The BIM AI Agent's dockable pane: status and model, the chat, the trace of the agent's steps, the input with Send and Stop. -->
+<!-- The BIM AI Agent's dockable pane: status and model, the chat, the change plan waiting for Apply, the trace of the agent's steps, the input with Send and Stop. -->
 <Page x:Class="RevitBimAiAgent.Views.AgentPane"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:views="clr-namespace:RevitBimAiAgent.Views"
+      xmlns:vm="clr-namespace:RevitBimAiAgent.ViewModels"
       FontFamily="Segoe UI" Background="White">
     <Page.Resources>
         <ResourceDictionary>
@@ -39,6 +40,51 @@
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
+
+            <!-- The plan waiting for Apply: what it does, warnings, Apply / Cancel. Nothing changes before Apply. -->
+            <DataTemplate DataType="{x:Type vm:ChangePlanViewModel}">
+                <Border BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,6,0,0"
+                        Background="{StaticResource SurfaceBrush}">
+                    <StackPanel>
+                        <TextBlock Text="Preview — nothing has changed yet" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource MutedText}" />
+                        <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="11" Margin="0,1" Foreground="{StaticResource TextBrush}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <ItemsControl ItemsSource="{Binding Warnings}" Margin="0,4,0,0" Visibility="{Binding HasWarnings, Converter={StaticResource Visible}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StringFormat=⚠ {0}}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource WarningBrush}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource ErrorBrush}" Margin="0,4,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Problem}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                            <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Command="{Binding CancelCommand}" Margin="0,0,6,0"
+                                    ToolTip="Drop this plan; nothing changes" />
+                            <Button Content="Apply" Style="{StaticResource PrimaryButton}" Command="{Binding ApplyCommand}"
+                                    ToolTip="Make these changes in the model (one undo step)" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
         </ResourceDictionary>
     </Page.Resources>
 
@@ -47,6 +93,7 @@
             <RowDefinition Height="Auto" />  <!-- model, new chat, restart -->
             <RowDefinition Height="Auto" />  <!-- status -->
             <RowDefinition Height="*" />     <!-- chat -->
+            <RowDefinition Height="Auto" />  <!-- change plan -->
             <RowDefinition Height="Auto" />  <!-- trace -->
             <RowDefinition Height="Auto" />  <!-- input -->
         </Grid.RowDefinitions>
@@ -69,11 +116,13 @@
             </ScrollViewer>
         </Border>
 
-        <Expander x:Name="TraceExpander" Grid.Row="3" Header="Trace" Margin="0,6,0,0" Foreground="{StaticResource MutedTextBrush}">
+        <ContentControl Grid.Row="3" Content="{Binding Plan}" Focusable="False" />
+
+        <Expander x:Name="TraceExpander" Grid.Row="4" Header="Trace" Margin="0,6,0,0" Foreground="{StaticResource MutedTextBrush}">
             <views:TracePanel MaxHeight="220" Margin="0,4,0,0" />
         </Expander>
 
-        <DockPanel Grid.Row="4" Margin="0,8,0,0">
+        <DockPanel Grid.Row="5" Margin="0,8,0,0">
             <Grid DockPanel.Dock="Right" Margin="6,0,0,0">
                 <Button Content="Send" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}" />
                 <Button Content="Stop" Style="{StaticResource SecondaryButton}" Command="{Binding StopCommand}"

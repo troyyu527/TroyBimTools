@@ -57,6 +57,13 @@ public static class ToolNames
     public const string IsolateTemporary = "isolate_temporary";
     public const string ResetIsolation = "reset_isolation";
 
+    // Change tools: they return a ChangePlan shown in the pane; the model changes only on Apply
+    public const string SetParameter = "set_parameter";
+    public const string CreateColumnsAtGrids = "create_columns_at_grids";
+    public const string CreateWallsBetweenGrids = "create_walls_between_grids";
+    public const string CreateLevel = "create_level";
+    public const string GetPlanStatus = "get_plan_status";
+
     /// <summary>Pipe only: the counts behind the revit://model/summary resource.</summary>
     public const string GetModelSummary = "get_model_summary";
 }

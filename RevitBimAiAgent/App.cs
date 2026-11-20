@@ -26,6 +26,9 @@ public class App : IExternalApplication
     internal RevitToolExecutor Tools { get; private set; } = null!;
     internal HostLauncher Launcher { get; private set; } = null!;
 
+    /// <summary>Change plans: built by the change tools, previewed in the view, applied or cancelled in the pane.</summary>
+    internal PlanService Plans { get; private set; } = null!;
+
     /// <summary>The pane's view model (the in-Revit checks drive the pane through it, like a user would).</summary>
     internal AgentPaneViewModel PaneViewModel { get; private set; } = null!;
 
@@ -62,13 +65,14 @@ public class App : IExternalApplication
     {
         Requests = RevitRequestHandler.Create(ProjectName, Log);
         string pipeName = ProtocolInfo.PipeName(Environment.ProcessId);
-        Tools = new RevitToolExecutor(Requests);
+        Plans = new PlanService(Requests, new PlanBoard());
+        Tools = new RevitToolExecutor(Requests, Plans);
         Pipe = new AgentPipeServer(pipeName, Tools.RunAsync, Log.Info);
         Pipe.Start();
         Launcher = new HostLauncher(HostLauncher.DefaultHostPath, pipeName, Log.Info);
 
         var pane = new AgentPane();
-        PaneViewModel = new AgentPaneViewModel(new AgentLink(Pipe, Launcher), action => pane.Dispatcher.BeginInvoke(action));
+        PaneViewModel = new AgentPaneViewModel(new AgentLink(Pipe, Launcher), action => pane.Dispatcher.BeginInvoke(action), Plans.Board, Plans);
         pane.DataContext = PaneViewModel;
         application.RegisterDockablePane(AgentPaneProvider.PaneId, PaneTitle, new AgentPaneProvider(pane));
         // Revit may show the pane by itself (it remembers it was open): start the agent then too
