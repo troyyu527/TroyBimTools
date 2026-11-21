@@ -13,9 +13,31 @@ namespace RevitBimAiAgent.Services;
 /// </summary>
 public sealed class PlanPreviewServer : IDirectContext3DServer
 {
-    private static readonly Guid ServerId = new("6f0d6f2e-5b8a-4e7e-9a55-3f6a2b1c9d41");
     private static readonly ColorWithTransparency NewColor = new(0, 150, 70, 0);
     private static readonly ColorWithTransparency ChangedColor = new(235, 120, 0, 0);
+
+    /// <summary>Step 7's check results: passing shapes green, failing ones red.</summary>
+    public static readonly ColorWithTransparency FailColor = new(220, 30, 30, 0);
+
+    private readonly Guid _serverId;
+    private readonly string _name;
+    private readonly string _description;
+    private readonly ColorWithTransparency _otherColor;
+
+    /// <summary>The change plan preview: new elements green, changed elements orange.</summary>
+    public PlanPreviewServer()
+        : this(new Guid("6f0d6f2e-5b8a-4e7e-9a55-3f6a2b1c9d41"), "BIM AI Agent plan preview", "Draws a change plan that waits for Apply.", ChangedColor)
+    {
+    }
+
+    /// <summary>Another drawing with its own server id: lines with <see cref="PreviewLine.IsNew"/> green, the others <paramref name="otherColor"/>.</summary>
+    public PlanPreviewServer(Guid serverId, string name, string description, ColorWithTransparency otherColor)
+    {
+        _serverId = serverId;
+        _name = name;
+        _description = description;
+        _otherColor = otherColor;
+    }
 
     /// <summary>Vertices per buffer, well inside the index range.</summary>
     private const int LinesPerBuffer = 8000;
@@ -65,15 +87,15 @@ public sealed class PlanPreviewServer : IDirectContext3DServer
         uiDocument?.RefreshActiveView();
     }
 
-    public Guid GetServerId() => ServerId;
+    public Guid GetServerId() => _serverId;
 
     public ExternalServiceId GetServiceId() => ExternalServices.BuiltInExternalServices.DirectContext3DService;
 
-    public string GetName() => "BIM AI Agent plan preview";
+    public string GetName() => _name;
 
     public string GetVendorId() => "TroyBimTools";
 
-    public string GetDescription() => "Draws a change plan that waits for Apply.";
+    public string GetDescription() => _description;
 
     public string GetApplicationId() => "";
 
@@ -138,12 +160,12 @@ public sealed class PlanPreviewServer : IDirectContext3DServer
         var service = (MultiServerService)ExternalServiceRegistry.GetService(ExternalServices.BuiltInExternalServices.DirectContext3DService);
         service.AddServer(this);
         IList<Guid> active = service.GetActiveServerIds();
-        active.Add(ServerId);
+        active.Add(_serverId);
         service.SetActiveServers(active);
         _registered = true;
     }
 
-    private static List<(VertexBuffer, IndexBuffer, int)> Build(IReadOnlyList<PreviewLine> lines)
+    private List<(VertexBuffer, IndexBuffer, int)> Build(IReadOnlyList<PreviewLine> lines)
     {
         var buffers = new List<(VertexBuffer, IndexBuffer, int)>();
         for (int start = 0; start < lines.Count; start += LinesPerBuffer)
@@ -155,7 +177,7 @@ public sealed class PlanPreviewServer : IDirectContext3DServer
             VertexStreamPositionColored vertexStream = vertices.GetVertexStreamPositionColored();
             foreach (PreviewLine line in chunk)
             {
-                ColorWithTransparency color = line.IsNew ? NewColor : ChangedColor;
+                ColorWithTransparency color = line.IsNew ? NewColor : _otherColor;
                 vertexStream.AddVertex(new VertexPositionColored(Feet(line.FromMm), color));
                 vertexStream.AddVertex(new VertexPositionColored(Feet(line.ToMm), color));
             }

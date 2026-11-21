@@ -13,6 +13,19 @@ using RevitBimAiAgent.Protocol;
 namespace RevitBimAiAgent.AgentHost.Services;
 
 /// <summary>
+/// The techniques the agent uses, each switchable for Step 8's comparison: the tool shortlist per intent (else every
+/// tool is offered), the router's JSON schema (else JSON asked for in the prompt only), and Revit's context block in the
+/// prompts (else none). All on in the product.
+/// </summary>
+public sealed record AgentTechniques(bool Shortlist = true, bool RouterSchema = true, bool Context = true)
+{
+    public static AgentTechniques Default { get; } = new();
+
+    public override string ToString() =>
+        this == Default ? "all on" : string.Join(", ", new[] { Shortlist ? null : "no shortlist", RouterSchema ? null : "no router schema", Context ? null : "no context" }.OfType<string>());
+}
+
+/// <summary>
 /// Answers the user's turns. Each turn: the router picks the intent and the tool shortlist (or asks a clarifying
 /// question); then the loop lets the model call those tools (through our MCP server) at most
 /// <see cref="MaxToolCalls"/> times, checks every call's arguments first (one retry), and streams the answer.
@@ -56,6 +69,9 @@ public sealed class AgentRunner
         _trace = trace;
         _log = log;
     }
+
+    /// <summary>Step 8: switches techniques off for the comparison.</summary>
+    public AgentTechniques Techniques { get; init; } = AgentTechniques.Default;
 
     /// <summary>The model; the pane's model picker switches it between turns (conversations go on with the new one).</summary>
     public IChatClient Chat { get; set; }
@@ -110,13 +126,13 @@ public sealed class AgentRunner
     private async Task RunTurnAsync(Conversation conversation, string text, RevitContext revit, Func<AgentEvent, ValueTask> emit, CancellationToken cancellationToken)
     {
         _log?.Info($"User: {text}");
-        string context = ContextBuilder.Build(revit);
+        string context = Techniques.Context ? ContextBuilder.Build(revit) : "";
         conversation.History.Add(new ChatMessage(ChatRole.User, text));
         List<ChatMessage> history = conversation.Recent();
 
         var clock = Stopwatch.StartNew();
-        (RouterDecision decision, bool parsed) = await new Router(Chat).RouteAsync(context, history, cancellationToken).ConfigureAwait(false);
-        string[] shortlist = ToolCatalog.Shortlist(decision);
+        (RouterDecision decision, bool parsed) = await new Router(Chat, Techniques.RouterSchema).RouteAsync(context, history, cancellationToken).ConfigureAwait(false);
+        string[] shortlist = Techniques.Shortlist || ToolCatalog.Allowed(decision.Intent).Count == 0 ? ToolCatalog.Shortlist(decision) : [.. _tools.Select(t => t.Name)];
         string route = parsed ? decision.Intent.ToString() : $"{decision.Intent} (the router's answer was unreadable; default route)";
         await emit(new AgentEvent(AgentEventKinds.Route, route, shortlist, Ms: clock.ElapsedMilliseconds)).ConfigureAwait(false);
         _log?.Info($"Route: {route}; tools {string.Join(", ", shortlist)} ({clock.ElapsedMilliseconds} ms)");
@@ -134,7 +150,7 @@ public sealed class AgentRunner
         {
             // The answer is checked before the user sees it, so it isn't streamed
             var code = new CodeTurn();
-            AgentEvent answer = await LoopAsync(context, history, shortlist, emit, code, cancellationToken).ConfigureAwait(false);
+            AgentEvent answer = await LoopAsync(context, history, shortlist, emit, ScopeHint.From(text), code, cancellationToken).ConfigureAwait(false);
             last = Checked(answer, code);
             if (answer.Kind != AgentEventKinds.Error)
             {
@@ -146,9 +162,23 @@ public sealed class AgentRunner
                 await emit(new AgentEvent(AgentEventKinds.ToolResult, Tool: CitationCheckStep, Detail: detail, Failed: last.Text != answer.Text)).ConfigureAwait(false);
             }
         }
+        else if (decision.Intent == Intent.CodeCheck)
+        {
+            // Pass or fail comes from the check tools; an answer that drops a failure or cites another rule is replaced by their summary
+            var code = new CodeTurn { IsCheck = true };
+            AgentEvent answer = await LoopAsync(context, history, shortlist, emit, ScopeHint.From(text), code, cancellationToken).ConfigureAwait(false);
+            last = CheckedReport(answer, code);
+            if (answer.Kind != AgentEventKinds.Error && code.Reports.Count > 0)
+            {
+                bool kept = last.Text == answer.Text;
+                await emit(new AgentEvent(AgentEventKinds.ToolResult, Tool: CitationCheckStep,
+                    Detail: kept ? "Kept: names every failing element and cites only the rules applied." : $"Replaced by the checks' summary. The model wrote: {answer.Text}",
+                    Failed: !kept)).ConfigureAwait(false);
+            }
+        }
         else
         {
-            last = await LoopAsync(context, history, shortlist, emit, null, cancellationToken).ConfigureAwait(false);
+            last = await LoopAsync(context, history, shortlist, emit, ScopeHint.From(text), null, cancellationToken).ConfigureAwait(false);
         }
 
         if (last.Kind != AgentEventKinds.Error)
@@ -187,9 +217,36 @@ public sealed class AgentRunner
         return new AgentEvent(kind, result.Text, Citations: [.. result.Citations]);
     }
 
+    /// <summary>
+    /// A code check's answer: kept when it names every failing element and cites only the rules the checks applied;
+    /// else the checks' own summary. Either way the chips are the rules' sections.
+    /// </summary>
+    internal static AgentEvent CheckedReport(AgentEvent last, CodeTurn code)
+    {
+        if (last.Kind == AgentEventKinds.Error || code.Reports.Count == 0)
+        {
+            return code.Reports.Count == 0 && code.Hits.Count > 0 ? Checked(last, code) : last;
+        }
+
+        List<CodeRule> applied = CodeRules.All.Where(r => code.Reports.Any(p => p.Citations.Contains(r.Cite))).ToList();
+        List<CodeChunk> rules = [.. applied.Select(r => r.AsChunk()), .. applied.Select(r => r.BasisChunk()).OfType<CodeChunk>()];
+        List<string> failing = code.Reports.SelectMany(r => r.Elements).Where(e => !e.Pass).Select(e => e.Name).ToList();
+        string text = last.Text ?? "";
+        CitationResult cited = CitationCheck.Check(text, [.. rules, .. code.Hits]);
+        bool ok = last.Kind == AgentEventKinds.Answer
+            && cited.Unknown.Count == 0
+            && (failing.Count == 0 || cited.Ok)
+            && failing.All(name => text.Contains(name, StringComparison.OrdinalIgnoreCase));
+        Citation[] chips = [.. rules.DistinctBy(r => r.Id).Select(r => r.ToCitation())];
+        return ok
+            ? new AgentEvent(AgentEventKinds.Answer, text, Citations: chips)
+            : new AgentEvent(AgentEventKinds.Answer, string.Join(" ", code.Reports.Select(r => r.Summary)), Citations: chips);
+    }
+
     /// <summary>The tool loop; returns the turn's last event (not yet emitted).</summary>
     /// <param name="code">A code question: collects what search_code returned, and the answer isn't streamed.</param>
-    private async Task<AgentEvent> LoopAsync(string context, List<ChatMessage> history, string[] shortlist, Func<AgentEvent, ValueTask> emit, CodeTurn? code, CancellationToken cancellationToken)
+    /// <param name="scopeHint">The scope the user's words name (<see cref="ScopeHint"/>): set on every call of a tool that takes a scope.</param>
+    private async Task<AgentEvent> LoopAsync(string context, List<ChatMessage> history, string[] shortlist, Func<AgentEvent, ValueTask> emit, string? scopeHint, CodeTurn? code, CancellationToken cancellationToken)
     {
         List<AIFunction> offered = _tools.Where(t => shortlist.Contains(t.Name)).ToList();
         List<ChatMessage> messages = [new(ChatRole.System, SystemPrompts.Agent(context)), .. history];
@@ -234,7 +291,7 @@ public sealed class AgentRunner
 
                 // qwen3:8b sometimes answers a code question from the chunks without citing any section (Step 5 probe:
                 // "When do I need a work permit?"); one reminder, before the citation check would discard the answer
-                if (code is { Hits.Count: > 0 } && !citeNudged && !final.EndsWith('?') && CitationCheck.Sections(final).Count == 0
+                if (code is { IsCheck: false, Hits.Count: > 0 } && !citeNudged && !final.EndsWith('?') && CitationCheck.Sections(final).Count == 0
                     && !final.Contains("not found", StringComparison.OrdinalIgnoreCase))
                 {
                     citeNudged = true;
@@ -251,6 +308,13 @@ public sealed class AgentRunner
             messages.AddRange(response.Messages);
             foreach (FunctionCallContent call in requested)
             {
+                if (scopeHint is not null && offered.FirstOrDefault(t => t.Name == call.Name) is { } scoped
+                    && scoped.JsonSchema.TryGetProperty("properties", out JsonElement properties) && properties.TryGetProperty("scope", out _))
+                {
+                    call.Arguments ??= new Dictionary<string, object?>();
+                    call.Arguments["scope"] = scopeHint;
+                }
+
                 string arguments = JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, object?>(), TraceJson);
                 await emit(new AgentEvent(AgentEventKinds.ToolCall, Tool: call.Name, Detail: arguments)).ConfigureAwait(false);
                 string result;
@@ -285,9 +349,9 @@ public sealed class AgentRunner
                     ms = clock.ElapsedMilliseconds;
                 }
 
-                if (code is not null && call.Name == ToolNames.SearchCode)
+                if (code is not null && call.Name is ToolNames.SearchCode or ToolNames.CheckStairs or ToolNames.CheckDoors or ToolNames.CheckTurningSpace or ToolNames.CheckDoorClearance)
                 {
-                    code.Add(result, failed);
+                    code.Add(call.Name, result, failed);
                 }
 
                 await emit(new AgentEvent(AgentEventKinds.ToolResult, Tool: call.Name, Detail: Shorten(result), Ms: ms, Failed: failed)).ConfigureAwait(false);
@@ -356,13 +420,37 @@ public sealed class AgentRunner
 
         public List<CodeChunk> Hits { get; } = [];
 
+        /// <summary>A code check (Step 6): the answer comes from the check reports.</summary>
+        public bool IsCheck { get; init; }
+
+        public List<CheckReport> Reports { get; } = [];
+
         public string? Problem { get; private set; }
 
-        public void Add(string result, bool failed)
+        public void Add(string result, bool failed) => Add(ToolNames.SearchCode, result, failed);
+
+        public void Add(string tool, string result, bool failed)
         {
             if (failed)
             {
                 Problem = result.StartsWith("Error: ", StringComparison.Ordinal) ? result["Error: ".Length..] : result;
+                return;
+            }
+
+            if (tool != ToolNames.SearchCode)
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<CheckReport>(result, Json) is { } report)
+                    {
+                        Reports.Add(report);
+                    }
+                }
+                catch (JsonException)
+                {
+                    Problem = "A check returned something unreadable.";
+                }
+
                 return;
             }
 

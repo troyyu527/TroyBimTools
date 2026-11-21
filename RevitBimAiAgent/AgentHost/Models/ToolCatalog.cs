@@ -22,7 +22,8 @@ public static class ToolCatalog
     private static readonly string[] ViewTools =
     [
         ToolNames.FindElements, ToolNames.SelectElements, ToolNames.IsolateTemporary, ToolNames.ResetIsolation,
-        ToolNames.ZoomTo, ToolNames.ListTypes, ToolNames.GetSelection, ToolNames.ListLevels,
+        ToolNames.ZoomTo, ToolNames.ListTypes, ToolNames.GetSelection, ToolNames.ListLevels, ToolNames.SelectFailing, ToolNames.IsolateIssues,
+        ToolNames.ClearCheckResults,
     ];
 
     // Change tools make a plan the user applies in the pane; the read tools help find what to change
@@ -34,6 +35,15 @@ public static class ToolCatalog
 
     // Code questions search the local code index only
     private static readonly string[] CodeTools = [ToolNames.SearchCode];
+
+    // Code checks: code decides pass or fail; search_code for the rare question about a limit
+    private static readonly string[] CheckTools =
+    [
+        ToolNames.CheckStairs, ToolNames.CheckDoors, ToolNames.CheckTurningSpace, ToolNames.CheckDoorClearance, ToolNames.SelectFailing,
+        ToolNames.SearchCode, ToolNames.ClearCheckResults,
+    ];
+
+    private static readonly string[] HealthTools = [ToolNames.RunHealthCheck, ToolNames.IsolateIssues, ToolNames.ResetIsolation, ToolNames.SelectElements];
 
     /// <summary>One line per tool, for the router's prompt.</summary>
     public static readonly IReadOnlyDictionary<string, string> Summaries = new Dictionary<string, string>
@@ -55,6 +65,14 @@ public static class ToolCatalog
         [ToolNames.CreateWallsBetweenGrids] = "plan walls between grid intersections (applied in the pane)",
         [ToolNames.CreateLevel] = "plan a new level at an elevation (applied in the pane)",
         [ToolNames.GetPlanStatus] = "whether a plan was applied or cancelled",
+        [ToolNames.CheckStairs] = "check stairs (riser, tread, width) in the view, selection or model against the NYC code; pass/fail with citations",
+        [ToolNames.CheckDoors] = "check door widths in the view, selection or model against the NYC code; pass/fail with citations",
+        [ToolNames.CheckTurningSpace] = "check wheelchair turning space (60 in circle) in toilet rooms or other rooms; draws the circles",
+        [ToolNames.CheckDoorClearance] = "check the clear floor space on the pull side of doors; draws the rectangles",
+        [ToolNames.ClearCheckResults] = "remove the circles and rectangles the checks drew",
+        [ToolNames.SelectFailing] = "select the elements that failed the last check",
+        [ToolNames.RunHealthCheck] = "run the Model Health Checker: score, issue counts, rules with most issues",
+        [ToolNames.IsolateIssues] = "isolate the elements with issues from the last health check",
         [ToolNames.SearchCode] = "search the local index of NYC building codes for what they require (with section and page)",
     };
 
@@ -65,6 +83,8 @@ public static class ToolCatalog
         Intent.ViewAction => ViewTools,
         Intent.Change => ChangeTools,
         Intent.CodeQuestion => CodeTools,
+        Intent.CodeCheck => CheckTools,
+        Intent.HealthCheck => HealthTools,
         _ => [],
     };
 
@@ -89,8 +109,6 @@ public static class ToolCatalog
     /// </summary>
     public static string? FixedAnswer(Intent intent) => intent switch
     {
-        Intent.CodeCheck => "Checking the model against building-code rules isn't available yet; ask what the code requires instead (e.g. \"What is the maximum riser height?\").",
-        Intent.HealthCheck => "Running the Model Health Checker from here isn't available yet; use its own pane for now.",
         Intent.OutOfScope => "I can only help with the Revit model that is open and with the indexed New York City building codes.",
         _ => null,
     };

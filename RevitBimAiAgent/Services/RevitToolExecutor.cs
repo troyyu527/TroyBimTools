@@ -13,6 +13,8 @@ namespace RevitBimAiAgent.Services;
 /// </summary>
 public sealed class RevitToolExecutor(RevitRequestHandler requests, PlanService plans)
 {
+    private readonly HealthRunner _health = new();
+
     /// <summary>A request Revit hasn't started by then fails (a modal dialog or another command holds Revit).</summary>
     public static readonly TimeSpan RevitTimeout = TimeSpan.FromSeconds(10);
 
@@ -38,6 +40,26 @@ public sealed class RevitToolExecutor(RevitRequestHandler requests, PlanService 
             ToolNames.CreateWallsBetweenGrids => await WithArgs<CreateWallsArgs, PlanProposal>(arguments, (app, a) => plans.Propose(app, (id, model) => ChangePlanBuilder.Walls(id, a, model))).ConfigureAwait(false),
             ToolNames.CreateLevel => await WithArgs<CreateLevelArgs, PlanProposal>(arguments, (app, a) => plans.Propose(app, (id, model) => ChangePlanBuilder.Level(id, a, model))).ConfigureAwait(false),
             ToolNames.GetPlanStatus => plans.Board.State(Args<PlanIdArgs>(arguments).PlanId),
+            PipeCalls.GetStairFacts => await InRevit(app => CheckFacts.Stairs(UiDoc(app), Args(arguments, new ScopeArgs()))).ConfigureAwait(false),
+            PipeCalls.GetDoorFacts => await InRevit(app => CheckFacts.Doors(UiDoc(app), Args(arguments, new ScopeArgs()))).ConfigureAwait(false),
+            ToolNames.RunHealthCheck => await InRevit(app => _health.Run(UiDoc(app), Args(arguments, new ScopeArgs()))).ConfigureAwait(false),
+            ToolNames.IsolateIssues => await InRevit(app => _health.IsolateIssues(UiDoc(app))).ConfigureAwait(false),
+            PipeCalls.GetRoomGeometry => await InRevit(app => GeometryFacts.Rooms(UiDoc(app), Args(arguments, new RoomScopeArgs()))).ConfigureAwait(false),
+            PipeCalls.GetDoorGeometry => await InRevit(app => GeometryFacts.Doors(UiDoc(app), Args(arguments, new ScopeArgs()))).ConfigureAwait(false),
+            PipeCalls.ShowCheckShapes => await WithArgs<CheckShapesArgs, CheckShapesResult>(arguments, (app, a) =>
+            {
+                List<PreviewLine> lines = GeometryFacts.Lines(a.Shapes);
+                if (lines.Count == 0)
+                {
+                    plans.Results.Clear(UiDoc(app));
+                }
+                else
+                {
+                    plans.Results.Show(UiDoc(app), lines);
+                }
+
+                return new CheckShapesResult(a.Shapes.Count, lines.Count);
+            }).ConfigureAwait(false),
             _ => throw new InvalidOperationException($"Unknown tool \"{tool}\"."),
         };
         return PipeMessage.ToBody(result);

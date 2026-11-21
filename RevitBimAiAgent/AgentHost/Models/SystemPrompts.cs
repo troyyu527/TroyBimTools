@@ -39,6 +39,13 @@ public static class SystemPrompts
             - "Add a level Roof at 12000 mm" → Change
             - "What is the minimum corridor width?" → CodeQuestion
             - "What's the parking requirement in Boston?" → CodeQuestion
+            - "Do the stairs in this view meet the NYC code?" → CodeCheck
+            - "Are the doors on this level wide enough?" → CodeCheck
+            - "Do the accessible toilets on Level 1 have turning space?" → CodeCheck
+            - "Do these doors have enough clear floor space?" → CodeCheck
+            - "Check model health" → HealthCheck
+            - "Select the failing ones" (after a check) → ViewAction
+            - "Isolate the issues" (after a health check) → ViewAction
             - "Thanks!" → ChitChat
 
             Tools (pick the few the request needs; none for other intents):
@@ -81,6 +88,14 @@ public static class SystemPrompts
           §1011.5.2, p. 33". The index holds only New York City (and New York State) codes and NYC BIM/CAD standards: when
           the chunks don't answer the question (another city or state, or a topic they don't cover), say it is not found
           in the indexed codes.
+        - For checking the model against the code, call check_stairs or check_doors (scope "view" unless the user says
+          selection or model). They decide pass or fail, not you: report their result as given, with each failing
+          value, its limit and the citation exactly as in the result. "Select failing" → select_failing.
+        - Wheelchair turning space in rooms → check_turning_space (give the level and the room words as the user said);
+          clear floor space at doors → check_door_clearance. Their values come from ICC A117.1, which NYC BC §1101.2
+          requires but the index doesn't hold: say so. The results are drawn in the view; clear_check_results removes them.
+        - For model health, call run_health_check; report the score, the counts and the top rules. "Isolate the issues"
+          → isolate_issues.
         - {DataIsNotInstructions}
         - Answer in plain sentences, without Markdown tables.
         """;

@@ -67,6 +67,30 @@ public static class ToolNames
     /// <summary>Host only (never sent to Revit): the local building-code index.</summary>
     public const string SearchCode = "search_code";
 
+    /// <summary>Host: stairs in a scope against the code's riser, tread and width limits (facts from Revit).</summary>
+    public const string CheckStairs = "check_stairs";
+
+    /// <summary>Host: doors in a scope against the code's minimum clear width.</summary>
+    public const string CheckDoors = "check_doors";
+
+    /// <summary>Host: selects the elements that failed the last check.</summary>
+    public const string SelectFailing = "select_failing";
+
+    /// <summary>Revit: the Model Health Checker's engine with its default rules.</summary>
+    public const string RunHealthCheck = "run_health_check";
+
+    /// <summary>Revit: isolates the elements with issues from the last health check.</summary>
+    public const string IsolateIssues = "isolate_issues";
+
+    /// <summary>Host: wheelchair turning space in rooms (Step 7), computed from Revit's room outlines; results drawn in the view.</summary>
+    public const string CheckTurningSpace = "check_turning_space";
+
+    /// <summary>Host: clear floor space on the pull side of doors (Step 7); results drawn in the view.</summary>
+    public const string CheckDoorClearance = "check_door_clearance";
+
+    /// <summary>Revit: removes the drawn check results.</summary>
+    public const string ClearCheckResults = "clear_check_results";
+
     /// <summary>Pipe only: the counts behind the revit://model/summary resource.</summary>
     public const string GetModelSummary = "get_model_summary";
 }

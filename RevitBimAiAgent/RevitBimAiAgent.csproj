@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Common\TroyBimTools.Common.csproj" />
+    <!-- run_health_check (Step 6): the Model Health Checker's headless engine and its default rules -->
+    <ProjectReference Include="..\ModelHealthChecker\Engine\ModelHealthChecker.Engine.csproj" />
     <ProjectReference Include="Protocol\RevitBimAiAgent.Protocol.csproj" />
     <!--
       Built first, but not referenced: the host runs as its own process, so none of its assemblies
@@ -35,6 +37,10 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\ModelHealthChecker\DefaultRules\default-rules.json" Link="DefaultRules\default-rules.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyAgentHost" AfterTargets="Build">

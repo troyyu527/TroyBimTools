@@ -53,6 +53,7 @@ public static class RevitMcp
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitReadTools(revit), Create),
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitViewTools(revit), Create),
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitChangeTools(revit), Create),
+        .. Bind<McpServerToolAttribute, McpServerTool>(new CheckTools(revit, new CheckMemory()), Create),
         .. code is null ? [] : Bind<McpServerToolAttribute, McpServerTool>(new CodeTools(code), Create),
     ];
 
@@ -63,7 +64,7 @@ public static class RevitMcp
     ];
 
     public static IReadOnlyList<McpServerPrompt> Prompts() =>
-        typeof(CodePrompts).GetMethods(BindingFlags.Public | BindingFlags.Static)
+        new[] { typeof(CodePrompts), typeof(CheckPrompts) }.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
             .Where(method => method.GetCustomAttribute<McpServerPromptAttribute>() is not null)
             .Select(method => McpServerPrompt.Create(method))
             .ToList();

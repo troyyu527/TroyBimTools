@@ -12,7 +12,8 @@ project's MCP server (finding elements, reading parameters, listing levels, grid
 selects, zooms to or temporarily isolates elements, and prepares changes: parameter values, columns at
 grid intersections, walls between them and new levels, each shown as a preview and applied only with
 Apply. It answers building-code questions from a local index of the New York City codes, citing the
-section and page. Answers stream in, every step shows in the trace, and an unclear request gets a question back.
+section and page, checks stairs, door widths, wheelchair turning space and door clearances against the code
+(code decides pass or fail, with the citation), and runs the Model Health Checker. Answers stream in, every step shows in the trace, and an unclear request gets a question back.
 
 ## Design
 
@@ -64,6 +65,18 @@ with Revit and is restarted once if it stops.
   PDF and page. Before you see the answer, code checks that every section and page it cites was actually
   retrieved; if not (a section from memory, a made-up number, another city's code), the answer is "Not
   found in the indexed codes" with the closest sections.
+- **Code checks** ("Do the stairs in this view meet the NYC code?", "Are the doors wide enough?") read the
+  stairs' actual riser height, tread depth and width, or each door type's nominal width, and compare them in
+  code with limits copied from the indexed code (NYC BC §1011.5.2, §1011.2, §1010.1.1.1), each with its
+  citation; the model only explains the result, and an answer that drops a failure is replaced by the checks'
+  own summary. "Select failing" selects what failed.
+- **Accessibility geometry** ("Do the accessible toilets on Level 1 have turning space?", "Do these doors have
+  enough clear floor space?"): from Revit's room outlines and the fixtures, casework and furniture in them, the
+  largest free circle per room and the clear floor rectangle on each door's pull side are computed and drawn in
+  the view (green pass, red fail). The values (60 in circle; 60 in deep, 18 in past the latch) come from ICC
+  A117.1, which NYC BC §1101.2 requires but the index doesn't hold, and the answers say so.
+- **Model health** ("Check model health", "Isolate the issues") runs the Model Health Checker's engine with its
+  default rules and isolates the elements with issues.
 - Each turn first picks the kind of request (a short call with structured output), then offers the model
   only the tools that kind needs (at most 6) and at most 6 tool calls. Tool arguments are checked before a
   call runs; a wrong call goes back to the model once. Values from the model are treated as data, never as
@@ -82,8 +95,9 @@ AgentHost\RevitBimAiAgent.AgentHost.exe --stdio                # for clients tha
 | View tools | `select_elements`, `zoom_to`, `isolate_temporary`, `reset_isolation` (they change what you see, never the model) |
 | Change tools | `set_parameter`, `create_columns_at_grids`, `create_walls_between_grids`, `create_level` make a plan that waits for Apply in the pane, also when another MCP client asks; `get_plan_status` says whether it was applied |
 | Code tool | `search_code` (query, optional code and discipline): the 6 best chunks with how to cite each |
+| Check tools | `check_stairs`, `check_doors`, `check_turning_space`, `check_door_clearance` (scope: view, selection or model), `select_failing`, `clear_check_results`, `run_health_check`, `isolate_issues` |
 | Resources | `revit://model/summary`, `revit://levels`, `revit://grids`, `revit://selection`, `code://section/{number}` (JSON) |
-| Prompts | `explain_code_section` (a section number) |
+| Prompts | `explain_code_section` (a section number), `qa_this_view` |
 
 Lists return at most 50 rows with the total count. Lengths are in millimetres; values as Revit shows them
 are in the model's units.

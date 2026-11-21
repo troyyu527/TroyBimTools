@@ -29,6 +29,10 @@ public sealed class PlanService(RevitRequestHandler requests, PlanBoard board) :
 
     public PlanPreviewServer Preview { get; } = new();
 
+    /// <summary>Step 7: the turning circles and door clearances the checks drew (green pass, red fail); no model change.</summary>
+    public PlanPreviewServer Results { get; } = new(new Guid("b2e4c7a1-3d5f-4a8e-9c1b-7f6e5d4c3b2a"), "BIM AI Agent check results",
+        "Draws the results of the turning-space and door-clearance checks.", PlanPreviewServer.FailColor);
+
     /// <summary>Revit's thread: builds the plan, previews it and lets it wait for Apply; returns what the tool tells the model.</summary>
     public PlanProposal Propose(UIApplication app, Func<string, IPlanModel, ChangePlan> build)
     {

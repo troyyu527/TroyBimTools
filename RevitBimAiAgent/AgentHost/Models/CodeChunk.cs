@@ -23,7 +23,7 @@ public sealed record CodeChunk(
     string Text)
 {
     /// <summary>"p. 33" or "p. 65–66".</summary>
-    public string Pages => PageEnd > PageStart ? $"p. {PageStart}–{PageEnd}" : $"p. {PageStart}";
+    public string Pages => PageStart <= 0 ? "not indexed" : PageEnd > PageStart ? $"p. {PageStart}–{PageEnd}" : $"p. {PageStart}";
 
     /// <summary>The PDF's file name.</summary>
     public string Source => Path.GetFileName(SourceFile);

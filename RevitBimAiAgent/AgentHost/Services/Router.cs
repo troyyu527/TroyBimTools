@@ -7,7 +7,8 @@ namespace RevitBimAiAgent.AgentHost.Services;
 /// The first, short call of every turn: the model classifies the request in JSON (Ollama's structured output),
 /// so the loop is offered only the tools that intent needs.
 /// </summary>
-public sealed class Router(IChatClient chat)
+/// <param name="schema">Step 8's technique switch: false asks for the JSON in the prompt only, without Ollama's schema-constrained output.</param>
+public sealed class Router(IChatClient chat, bool schema = true)
 {
     /// <summary>The decision; <see cref="RouterDecision.Fallback"/> when the model's output isn't a decision.</summary>
     /// <param name="history">The conversation so far (user and assistant texts), the new message last.</param>
@@ -17,7 +18,7 @@ public sealed class Router(IChatClient chat)
         var options = new ChatOptions
         {
             Temperature = 0,
-            ResponseFormat = ChatResponseFormat.ForJsonSchema(RouterDecision.Schema, "router_decision"),
+            ResponseFormat = schema ? ChatResponseFormat.ForJsonSchema(RouterDecision.Schema, "router_decision") : null,
         };
         ChatResponse response = await chat.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
         RouterDecision? decision = RouterDecision.Parse(response.Text);
