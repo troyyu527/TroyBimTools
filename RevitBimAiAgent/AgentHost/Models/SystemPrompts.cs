@@ -90,7 +90,8 @@ public static class SystemPrompts
           in the indexed codes.
         - For checking the model against the code, call check_stairs or check_doors (scope "view" unless the user says
           selection or model). They decide pass or fail, not you: report their result as given, with each failing
-          value, its limit and the citation exactly as in the result. "Select failing" → select_failing.
+          value, its limit and the citation exactly as in the result. "Select failing" → select_failing; when the
+          request also asks to select (or isolate) what fails, call select_failing right after the check in the same turn.
         - Wheelchair turning space in rooms → check_turning_space (give the level and the room words as the user said);
           clear floor space at doors → check_door_clearance. Their values come from ICC A117.1, which NYC BC §1101.2
           requires but the index doesn't hold: say so. The results are drawn in the view; clear_check_results removes them.

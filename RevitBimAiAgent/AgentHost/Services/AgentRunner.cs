@@ -301,7 +301,7 @@ public sealed class AgentRunner
                 }
 
                 return final.Length == 0 ? new AgentEvent(AgentEventKinds.Error, "The model gave no answer. Try asking again.")
-                    : final.EndsWith('?') ? new AgentEvent(AgentEventKinds.Question, final)
+                    : final.EndsWith('?') && !EndsWithOffer(final) ? new AgentEvent(AgentEventKinds.Question, final)
                     : new AgentEvent(AgentEventKinds.Answer, final);
             }
 
@@ -387,6 +387,18 @@ public sealed class AgentRunner
         {
             return ($"Error: {ex.Message}", true);
         }
+    }
+
+    /// <summary>
+    /// An answer that ends by offering more ("… is 42000 mm. Would you like me to select it?") is still an answer, not a
+    /// clarifying question (Step 8 eval: qwen3:8b ends right answers this way).
+    /// </summary>
+    internal static bool EndsWithOffer(string text)
+    {
+        int end = text.TrimEnd().TrimEnd('?').LastIndexOfAny(['.', '!', '\n']);
+        string last = end < 0 ? "" : text[(end + 1)..].Trim();
+        return last.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(last,
+            @"^(would you like|do you want|shall i|should i|want me to|can i help|is there anything)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
     private static bool IsError(string json)
