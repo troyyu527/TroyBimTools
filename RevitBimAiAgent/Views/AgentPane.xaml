@@ -24,6 +24,33 @@
                                    Visibility="{Binding IsQuestion, Converter={StaticResource Visible}}" />
                         <TextBox x:Name="Body" Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0"
                                  Background="Transparent" Padding="0" Margin="0,2,0,0" Foreground="{StaticResource TextBrush}" />
+                        <!-- A code answer's citations: a chip per section; clicking one shows its text and source -->
+                        <ItemsControl ItemsSource="{Binding Citations}" Margin="0,4,0,0"
+                                      Visibility="{Binding HasCitations, Converter={StaticResource Visible}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Label}" Margin="0,2,4,0" Padding="6,1" FontSize="11" Cursor="Hand"
+                                            ToolTip="{Binding Code}" AutomationProperties.Name="{Binding Label}"
+                                            Command="{Binding DataContext.ShowCitationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Margin="0,4,0,0" Padding="6,4" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource MutedTextBrush}"
+                                Visibility="{Binding HasShownCitation, Converter={StaticResource Visible}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding ShownCitation.Label}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                                <TextBlock Text="{Binding ShownSource}" FontSize="11" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
+                                <TextBox Text="{Binding ShownCitation.Text, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True" BorderThickness="0"
+                                         Background="Transparent" Padding="0" Margin="0,4,0,0" MaxHeight="220"
+                                         VerticalScrollBarVisibility="Auto" FontSize="11" Foreground="{StaticResource TextBrush}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
                 <DataTemplate.Triggers>

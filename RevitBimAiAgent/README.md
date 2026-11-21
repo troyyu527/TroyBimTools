@@ -11,8 +11,8 @@ client use the same tools. Part of [Troy BIM Tools](../README.md).
 project's MCP server (finding elements, reading parameters, listing levels, grids, types and views),
 selects, zooms to or temporarily isolates elements, and prepares changes: parameter values, columns at
 grid intersections, walls between them and new levels, each shown as a preview and applied only with
-Apply. Answers stream in, every step shows in the trace, and an unclear request gets a question back.
-Building-code answers come later.
+Apply. It answers building-code questions from a local index of the New York City codes, citing the
+section and page. Answers stream in, every step shows in the trace, and an unclear request gets a question back.
 
 ## Design
 
@@ -58,6 +58,12 @@ with Revit and is restarted once if it stops.
   named after the plan; **Cancel** drops them. Grids, levels, types and units are resolved by code, not by
   the model: "C-3 to C-6" is every numbered grid from 3 to 6 along C, "A-1 to C-3" every intersection in
   that block, and a value can carry its unit ("3000 mm", "10' 6\""). A plan changes at most 200 elements.
+- **Code questions** ("What is the maximum riser height for a stair?") are answered only from the local
+  code index (see below), with the code, section and page, e.g. "2022 NYC Building Code §1011.5.2, p. 33".
+  Each cited section shows as a chip under the answer; click it to read the section's text and its source
+  PDF and page. Before you see the answer, code checks that every section and page it cites was actually
+  retrieved; if not (a section from memory, a made-up number, another city's code), the answer is "Not
+  found in the indexed codes" with the closest sections.
 - Each turn first picks the kind of request (a short call with structured output), then offers the model
   only the tools that kind needs (at most 6) and at most 6 tool calls. Tool arguments are checked before a
   call runs; a wrong call goes back to the model once. Values from the model are treated as data, never as
@@ -75,7 +81,9 @@ AgentHost\RevitBimAiAgent.AgentHost.exe --stdio                # for clients tha
 | Read tools | `get_revit_context`, `find_elements` (category, level, type, parameter condition), `get_parameters`, `list_levels`, `list_grids`, `list_types` (most used first), `list_views`, `get_selection` |
 | View tools | `select_elements`, `zoom_to`, `isolate_temporary`, `reset_isolation` (they change what you see, never the model) |
 | Change tools | `set_parameter`, `create_columns_at_grids`, `create_walls_between_grids`, `create_level` make a plan that waits for Apply in the pane, also when another MCP client asks; `get_plan_status` says whether it was applied |
-| Resources | `revit://model/summary`, `revit://levels`, `revit://grids`, `revit://selection` (JSON) |
+| Code tool | `search_code` (query, optional code and discipline): the 6 best chunks with how to cite each |
+| Resources | `revit://model/summary`, `revit://levels`, `revit://grids`, `revit://selection`, `code://section/{number}` (JSON) |
+| Prompts | `explain_code_section` (a section number) |
 
 Lists return at most 50 rows with the total count. Lengths are in millimetres; values as Revit shows them
 are in the model's units.
@@ -87,5 +95,17 @@ Logs: `%LOCALAPPDATA%\TroyBimTools\RevitBimAiAgent\logs\`.
 Every network call goes to this computer: Ollama at `localhost:11434` and the MCP endpoint on
 `127.0.0.1`. Only models you have already installed in Ollama are used; nothing is downloaded.
 
-Building-code text is not part of this repository. You build the search index from your own copies of
-the code documents.
+Building-code text is not part of this repository. You build the search index once from your own copies
+of the code documents, split into a `chunks.jsonl` (one JSON object per line: `id`, `text` beginning with a
+context line, and `metadata` with `code`, `discipline`, `section`, `provisions`, `page_start`, `page_end`,
+`source_file`):
+
+```
+AgentHost\RevitBimAiAgent.AgentHost.exe --build-index <path>\chunks.jsonl [--embed-models nomic-embed-text:latest]
+```
+
+It writes `%LOCALAPPDATA%\TroyBimTools\RevitBimAiAgent\codeindex.db` (SQLite: the chunks, an FTS5 keyword
+index and an embedding per chunk from the installed Ollama embedding model; `--index <path>` puts it
+elsewhere, and every mode takes the same option). For about 7,000 chunks it takes about 2 minutes and
+50 MB. A search ranks by keywords (BM25) and by meaning (embeddings) and merges the two (reciprocal rank
+fusion); without Ollama it falls back to keywords and says so.

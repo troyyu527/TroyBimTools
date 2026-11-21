@@ -32,6 +32,9 @@ public static class ToolCatalog
         ToolNames.GetSelection, ToolNames.FindElements, ToolNames.ListTypes, ToolNames.ListGrids, ToolNames.ListLevels, ToolNames.GetPlanStatus,
     ];
 
+    // Code questions search the local code index only
+    private static readonly string[] CodeTools = [ToolNames.SearchCode];
+
     /// <summary>One line per tool, for the router's prompt.</summary>
     public static readonly IReadOnlyDictionary<string, string> Summaries = new Dictionary<string, string>
     {
@@ -52,6 +55,7 @@ public static class ToolCatalog
         [ToolNames.CreateWallsBetweenGrids] = "plan walls between grid intersections (applied in the pane)",
         [ToolNames.CreateLevel] = "plan a new level at an elevation (applied in the pane)",
         [ToolNames.GetPlanStatus] = "whether a plan was applied or cancelled",
+        [ToolNames.SearchCode] = "search the local index of NYC building codes for what they require (with section and page)",
     };
 
     /// <summary>The tools <paramref name="intent"/> may use; empty when it needs none (or none exist yet).</summary>
@@ -60,6 +64,7 @@ public static class ToolCatalog
         Intent.Read => ReadTools,
         Intent.ViewAction => ViewTools,
         Intent.Change => ChangeTools,
+        Intent.CodeQuestion => CodeTools,
         _ => [],
     };
 
@@ -84,9 +89,9 @@ public static class ToolCatalog
     /// </summary>
     public static string? FixedAnswer(Intent intent) => intent switch
     {
-        Intent.CodeQuestion or Intent.CodeCheck => "Building-code questions and checks aren't available yet: the local code index comes in a later version.",
+        Intent.CodeCheck => "Checking the model against building-code rules isn't available yet; ask what the code requires instead (e.g. \"What is the maximum riser height?\").",
         Intent.HealthCheck => "Running the Model Health Checker from here isn't available yet; use its own pane for now.",
-        Intent.OutOfScope => "I can only help with the Revit model that is open (and, later, building codes).",
+        Intent.OutOfScope => "I can only help with the Revit model that is open and with the indexed New York City building codes.",
         _ => null,
     };
 }

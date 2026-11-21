@@ -32,30 +32,44 @@ internal sealed class RevitCalls(IRevitBridge revit)
     }
 }
 
-/// <summary>Everything our MCP server offers, bound to one bridge, for any transport (in-process, HTTP, stdio).</summary>
-public static class RevitMcp
+/// <summary>JSON for tool and resource results.</summary>
+internal static class McpJson
 {
     /// <summary>
     /// Results as plain JSON text: quotes in names stay quotes. The default encoder writes 36" as 36", which
     /// a small model copied into its answers (Step 3 probe). The text goes to models and MCP clients, never HTML.
     /// </summary>
-    private static readonly JsonSerializerOptions ResultJson = new(McpJsonUtilities.DefaultOptions)
+    public static readonly JsonSerializerOptions Results = new(McpJsonUtilities.DefaultOptions)
     {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+}
 
-    public static IReadOnlyList<McpServerTool> Tools(IRevitBridge revit) =>
+/// <summary>Everything our MCP server offers, bound to one bridge (and the code index), for any transport (in-process, HTTP, stdio).</summary>
+public static class RevitMcp
+{
+    public static IReadOnlyList<McpServerTool> Tools(IRevitBridge revit, CodeLibrary? code = null) =>
     [
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitReadTools(revit), Create),
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitViewTools(revit), Create),
         .. Bind<McpServerToolAttribute, McpServerTool>(new RevitChangeTools(revit), Create),
+        .. code is null ? [] : Bind<McpServerToolAttribute, McpServerTool>(new CodeTools(code), Create),
     ];
 
-    public static IReadOnlyList<McpServerResource> Resources(IRevitBridge revit) =>
-        Bind<McpServerResourceAttribute, McpServerResource>(new RevitResources(revit), (m, t) => McpServerResource.Create(m, t));
+    public static IReadOnlyList<McpServerResource> Resources(IRevitBridge revit, CodeLibrary? code = null) =>
+    [
+        .. Bind<McpServerResourceAttribute, McpServerResource>(new RevitResources(revit), (m, t) => McpServerResource.Create(m, t)),
+        .. code is null ? [] : Bind<McpServerResourceAttribute, McpServerResource>(new CodeResources(code), (m, t) => McpServerResource.Create(m, t)),
+    ];
+
+    public static IReadOnlyList<McpServerPrompt> Prompts() =>
+        typeof(CodePrompts).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.GetCustomAttribute<McpServerPromptAttribute>() is not null)
+            .Select(method => McpServerPrompt.Create(method))
+            .ToList();
 
     private static McpServerTool Create(MethodInfo method, object target) =>
-        McpServerTool.Create(method, target, new McpServerToolCreateOptions { SerializerOptions = ResultJson });
+        McpServerTool.Create(method, target, new McpServerToolCreateOptions { SerializerOptions = McpJson.Results });
 
     private static List<TItem> Bind<TAttribute, TItem>(object target, Func<MethodInfo, object, TItem> create)
         where TAttribute : Attribute =>

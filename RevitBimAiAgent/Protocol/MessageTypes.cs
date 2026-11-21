@@ -64,6 +64,9 @@ public static class ToolNames
     public const string CreateLevel = "create_level";
     public const string GetPlanStatus = "get_plan_status";
 
+    /// <summary>Host only (never sent to Revit): the local building-code index.</summary>
+    public const string SearchCode = "search_code";
+
     /// <summary>Pipe only: the counts behind the revit://model/summary resource.</summary>
     public const string GetModelSummary = "get_model_summary";
 }

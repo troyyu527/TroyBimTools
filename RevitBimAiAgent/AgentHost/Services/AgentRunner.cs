@@ -29,7 +29,15 @@ public sealed class AgentRunner
     public const int DetailLength = 1000;
 
     /// <summary>Sent once when the model's reply is empty.</summary>
-    public const string EmptyAnswerNudge = "Your reply was empty. Use the tools to find what I asked, then answer.";
+    /// <summary>Sent once when a code answer cites no section although the search returned chunks.</summary>
+    public const string CiteNudge =
+        "Answer again from the search results, citing the code, section and page (as given in \"cite\") for each requirement; " +
+        "if they don't answer the question, say it is not found in the indexed codes.";
+
+    /// <summary>The trace step that reports the citation check of a code answer.</summary>
+    public const string CitationCheckStep = "citation_check";
+
+    public const string EmptyAnswerNudge ="Your reply was empty. Use the tools to find what I asked, then answer.";
 
     /// <summary>Arguments in the pane and the trace as written: 36" stays 36\", not 36".</summary>
     private static readonly JsonSerializerOptions TraceJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -122,9 +130,25 @@ public sealed class AgentRunner
         {
             last = new AgentEvent(AgentEventKinds.Answer, fixedAnswer);
         }
+        else if (decision.Intent == Intent.CodeQuestion)
+        {
+            // The answer is checked before the user sees it, so it isn't streamed
+            var code = new CodeTurn();
+            AgentEvent answer = await LoopAsync(context, history, shortlist, emit, code, cancellationToken).ConfigureAwait(false);
+            last = Checked(answer, code);
+            if (answer.Kind != AgentEventKinds.Error)
+            {
+                // The trace shows what the check saw, also when it replaced the answer
+                string cited = string.Join(", ", CitationCheck.Sections(answer.Text ?? ""));
+                string detail = last.Text == answer.Text
+                    ? $"Kept: cites {(cited.Length == 0 ? "nothing" : cited)}, all retrieved."
+                    : $"Replaced: cites {(cited.Length == 0 ? "nothing" : cited)}; {code.Hits.Count} chunks retrieved. The model wrote: {answer.Text}";
+                await emit(new AgentEvent(AgentEventKinds.ToolResult, Tool: CitationCheckStep, Detail: detail, Failed: last.Text != answer.Text)).ConfigureAwait(false);
+            }
+        }
         else
         {
-            last = await LoopAsync(context, history, shortlist, emit, cancellationToken).ConfigureAwait(false);
+            last = await LoopAsync(context, history, shortlist, emit, null, cancellationToken).ConfigureAwait(false);
         }
 
         if (last.Kind != AgentEventKinds.Error)
@@ -136,13 +160,41 @@ public sealed class AgentRunner
         await emit(last).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// A code question's answer: kept when every section and page it cites was retrieved in this turn, else
+    /// "Not found in the indexed codes" with the closest sections (<see cref="CitationCheck"/>). A missing index says so.
+    /// </summary>
+    internal static AgentEvent Checked(AgentEvent last, CodeTurn code)
+    {
+        if (last.Kind == AgentEventKinds.Error)
+        {
+            return last;
+        }
+
+        if (code.Hits.Count == 0 && code.Problem is { } problem)
+        {
+            return new AgentEvent(AgentEventKinds.Answer, problem);
+        }
+
+        // A clarifying question ("Which occupancy group?") cites nothing and stays a question
+        if (last.Kind == AgentEventKinds.Question && CitationCheck.Sections(last.Text ?? "").Count == 0)
+        {
+            return last;
+        }
+
+        CitationResult result = CitationCheck.Check(last.Text ?? "", code.Hits);
+        string kind = result.Ok ? last.Kind : AgentEventKinds.Answer;
+        return new AgentEvent(kind, result.Text, Citations: [.. result.Citations]);
+    }
+
     /// <summary>The tool loop; returns the turn's last event (not yet emitted).</summary>
-    private async Task<AgentEvent> LoopAsync(string context, List<ChatMessage> history, string[] shortlist, Func<AgentEvent, ValueTask> emit, CancellationToken cancellationToken)
+    /// <param name="code">A code question: collects what search_code returned, and the answer isn't streamed.</param>
+    private async Task<AgentEvent> LoopAsync(string context, List<ChatMessage> history, string[] shortlist, Func<AgentEvent, ValueTask> emit, CodeTurn? code, CancellationToken cancellationToken)
     {
         List<AIFunction> offered = _tools.Where(t => shortlist.Contains(t.Name)).ToList();
         List<ChatMessage> messages = [new(ChatRole.System, SystemPrompts.Agent(context)), .. history];
         int calls = 0;
-        bool retried = false, nudged = false;
+        bool retried = false, nudged = false, citeNudged = false;
 
         // Each round is one model call; past the limit the model is offered no tools, so it has to answer
         for (int round = 0; round <= MaxToolCalls + 1; round++)
@@ -157,7 +209,10 @@ public sealed class AgentRunner
                 foreach (TextContent piece in update.Contents.OfType<TextContent>().Where(t => !string.IsNullOrEmpty(t.Text)))
                 {
                     answer.Append(piece.Text);
-                    await emit(new AgentEvent(AgentEventKinds.Delta, piece.Text)).ConfigureAwait(false);
+                    if (code is null)
+                    {
+                        await emit(new AgentEvent(AgentEventKinds.Delta, piece.Text)).ConfigureAwait(false);
+                    }
                 }
             }
 
@@ -174,6 +229,17 @@ public sealed class AgentRunner
                 {
                     nudged = true;
                     messages.Add(new ChatMessage(ChatRole.User, EmptyAnswerNudge));
+                    continue;
+                }
+
+                // qwen3:8b sometimes answers a code question from the chunks without citing any section (Step 5 probe:
+                // "When do I need a work permit?"); one reminder, before the citation check would discard the answer
+                if (code is { Hits.Count: > 0 } && !citeNudged && !final.EndsWith('?') && CitationCheck.Sections(final).Count == 0
+                    && !final.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                {
+                    citeNudged = true;
+                    messages.Add(new ChatMessage(ChatRole.Assistant, final));
+                    messages.Add(new ChatMessage(ChatRole.User, CiteNudge));
                     continue;
                 }
 
@@ -217,6 +283,11 @@ public sealed class AgentRunner
                     var clock = Stopwatch.StartNew();
                     (result, failed) = await InvokeAsync(tool!, call, cancellationToken).ConfigureAwait(false);
                     ms = clock.ElapsedMilliseconds;
+                }
+
+                if (code is not null && call.Name == ToolNames.SearchCode)
+                {
+                    code.Add(result, failed);
                 }
 
                 await emit(new AgentEvent(AgentEventKinds.ToolResult, Tool: call.Name, Detail: Shorten(result), Ms: ms, Failed: failed)).ConfigureAwait(false);
@@ -277,6 +348,41 @@ public sealed class AgentRunner
     };
 
     private static string Shorten(string text) => text.Length <= DetailLength ? text : text[..DetailLength] + "…";
+
+    /// <summary>What search_code returned during one code question: the chunks, or why it failed.</summary>
+    internal sealed class CodeTurn
+    {
+        private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+        public List<CodeChunk> Hits { get; } = [];
+
+        public string? Problem { get; private set; }
+
+        public void Add(string result, bool failed)
+        {
+            if (failed)
+            {
+                Problem = result.StartsWith("Error: ", StringComparison.Ordinal) ? result["Error: ".Length..] : result;
+                return;
+            }
+
+            try
+            {
+                CodeSearchResult? search = JsonSerializer.Deserialize<CodeSearchResult>(result, Json);
+                foreach (CodeSearchHit hit in search?.Hits ?? [])
+                {
+                    if (Hits.All(h => h.Id != hit.Id))
+                    {
+                        Hits.Add(hit.ToChunk());
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                Problem = "The code search returned something unreadable.";
+            }
+        }
+    }
 
     /// <summary>One conversation's user and assistant texts (tool steps stay inside their turn).</summary>
     private sealed class Conversation

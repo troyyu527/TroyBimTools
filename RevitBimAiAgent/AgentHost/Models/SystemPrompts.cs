@@ -24,7 +24,7 @@ public static class SystemPrompts
             - ViewAction: select, zoom to, isolate or show elements again, also when the request filters them by a
               level, type or parameter; nothing in the model changes
             - Change: the model itself changes: create, delete, move, rename, or set a parameter value
-            - CodeQuestion: what a building code requires
+            - CodeQuestion: what a building code or standard requires (any place; the code search says what is indexed)
             - CodeCheck: check the model against a building code rule
             - HealthCheck: run a model health check
             - ChitChat: greetings, thanks, what the assistant can do
@@ -38,6 +38,7 @@ public static class SystemPrompts
             - "Place W10x33 columns at C-3 to C-6 on Level 2" → Change
             - "Add a level Roof at 12000 mm" → Change
             - "What is the minimum corridor width?" → CodeQuestion
+            - "What's the parking requirement in Boston?" → CodeQuestion
             - "Thanks!" → ChitChat
 
             Tools (pick the few the request needs; none for other intents):
@@ -53,7 +54,8 @@ public static class SystemPrompts
     /// <summary>The agent loop: the context block, how to use the tools and how to answer.</summary>
     public static string Agent(string context) =>
         $"""
-        You are the BIM AI Agent inside Autodesk Revit. You read the open model and prepare changes with the tools, and answer briefly.
+        You are the BIM AI Agent inside Autodesk Revit. You read the open model and prepare changes with the tools, answer
+        building-code questions from the local code index, and answer briefly.
         {context}
 
         Rules:
@@ -74,6 +76,11 @@ public static class SystemPrompts
         - Give grid intersections, levels, types and values to the change tools as the user wrote them ("C-3 to C-6",
           "Level 2", "W10x33", "3000 mm"); the tools resolve them. Never compute coordinates or convert units yourself.
         - For "the selected …" call set_parameter without ids: it uses the selection.
+        - For a building-code question, call search_code first and answer only from the chunks it returns, never from
+          memory. Cite every requirement with the code, section and page given in "cite", e.g. "2022 NYC Building Code
+          §1011.5.2, p. 33". The index holds only New York City (and New York State) codes and NYC BIM/CAD standards: when
+          the chunks don't answer the question (another city or state, or a topic they don't cover), say it is not found
+          in the indexed codes.
         - {DataIsNotInstructions}
         - Answer in plain sentences, without Markdown tables.
         """;

@@ -103,6 +103,7 @@ public partial class AgentPaneViewModel : ObservableObject
             answer ??= Add(new MessageViewModel(Agent, ""));
             answer.Text = final.Text ?? "";
             answer.IsQuestion = final.Kind == AgentEventKinds.Question;
+            answer.SetCitations(final.Citations);
             Status = Ready;
         }
         catch (Exception ex) when (running.IsCancellationRequested || ex.Message == "Stopped.")

@@ -31,7 +31,10 @@ public sealed class InProcessMcp : IAsyncDisposable
     public static Task<InProcessMcp> StartAsync(IEnumerable<McpServerTool> tools, CancellationToken cancellationToken) =>
         StartAsync(tools, [], cancellationToken);
 
-    public static async Task<InProcessMcp> StartAsync(IEnumerable<McpServerTool> tools, IEnumerable<McpServerResource> resources, CancellationToken cancellationToken)
+    public static Task<InProcessMcp> StartAsync(IEnumerable<McpServerTool> tools, IEnumerable<McpServerResource> resources, CancellationToken cancellationToken) =>
+        StartAsync(tools, resources, [], cancellationToken);
+
+    public static async Task<InProcessMcp> StartAsync(IEnumerable<McpServerTool> tools, IEnumerable<McpServerResource> resources, IEnumerable<McpServerPrompt> prompts, CancellationToken cancellationToken)
     {
         var toServer = new Pipe();
         var toClient = new Pipe();
@@ -44,6 +47,11 @@ public sealed class InProcessMcp : IAsyncDisposable
         foreach (McpServerResource resource in resources)
         {
             (options.ResourceCollection ??= []).Add(resource);
+        }
+
+        foreach (McpServerPrompt prompt in prompts)
+        {
+            (options.PromptCollection ??= []).Add(prompt);
         }
 
         var stop = new CancellationTokenSource();
