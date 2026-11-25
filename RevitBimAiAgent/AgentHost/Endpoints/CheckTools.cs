@@ -131,15 +131,15 @@ public sealed class CheckTools(IRevitBridge revit, CheckMemory memory)
         [Description("Same as check (models often call it scope).")] string? scope = null,
         CancellationToken cancellationToken = default)
     {
-        (check, IReadOnlyList<long> ids) = memory.Of(check ?? scope);
-        if (check.Length == 0)
+        (string last, IReadOnlyList<long> ids) = memory.Of(check ?? scope);
+        if (last.Length == 0)
         {
             throw new McpException("No check has run yet in this session; run one first (e.g. check_stairs).");
         }
 
         if (ids.Count == 0)
         {
-            return new ViewActionResult("", 0, [], $"Nothing failed the last check ({check}); nothing to select.");
+            return new ViewActionResult("", 0, [], $"Nothing failed the last check ({last}); nothing to select.");
         }
 
         return await _calls.Call<ViewActionResult>(ToolNames.SelectElements, new ElementIdsArgs([.. ids]), cancellationToken).ConfigureAwait(false);
