@@ -7,7 +7,7 @@ as one undo step. Code questions are answered from your own local index of the b
 citations. All Revit actions are offered by the project's own MCP server, so the pane and any other MCP
 client use the same tools. Part of [Troy BIM Tools](../README.md).
 
-**Status:** complete. Tested in Revit 2025 (Viewer mode) with 24 unattended in-Revit checks, 397 unit tests and a
+**Status:** complete. Tested in Revit 2025 (Viewer mode) with 24 unattended in-Revit checks, 399 unit tests and a
 65-case eval set; fully offline.
 
 ![A code question answered from the local index, with the section's text and source page](docs/code-citation.png)
@@ -153,9 +153,9 @@ the default, `qwen3:8b`, was chosen for speed with accuracy above the 85% target
 
 | Model | Correct | Tool choice and arguments | Median answer | First token |
 |-------|---------|---------------------------|---------------|-------------|
-| qwen3:8b (default) | 62/65 (95%) | 54/56 (96%) | 3.2 s | 2.1 s |
+| qwen3:8b (default) | 62/65 (95%) | 54/56 (96%) | 2.9 s | 1.9 s |
 | gemma4:12b | 65/65 (100%) | 95% | 4.9 s | 4.1 s |
 | llama3.1:8b | 39/65 (60%) | 80% | | |
 
 The router's JSON-schema output is what makes the 8B model route reliably (without it: 58%); the tool shortlist
-adds about 8 points. Times were measured on an NVIDIA GeForce RTX 3060 (12 GB) with nothing else using it (report of 2026-11-20); accuracy is from the final code (2026-11-25).
+adds about 8 points. Measured on an NVIDIA GeForce RTX 3060 (12 GB) with nothing else using it: qwen3:8b on the final code (2026-11-25), the others in the model comparison (2026-11-20).
