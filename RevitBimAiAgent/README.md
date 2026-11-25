@@ -7,13 +7,10 @@ as one undo step. Code questions are answered from your own local index of the b
 citations. All Revit actions are offered by the project's own MCP server, so the pane and any other MCP
 client use the same tools. Part of [Troy BIM Tools](../README.md).
 
-**Status:** in progress — you chat with a local model in the pane; it reads the model through the
-project's MCP server (finding elements, reading parameters, listing levels, grids, types and views),
-selects, zooms to or temporarily isolates elements, and prepares changes: parameter values, columns at
-grid intersections, walls between them and new levels, each shown as a preview and applied only with
-Apply. It answers building-code questions from a local index of the New York City codes, citing the
-section and page, checks stairs, door widths, wheelchair turning space and door clearances against the code
-(code decides pass or fail, with the citation), and runs the Model Health Checker. Answers stream in, every step shows in the trace, and an unclear request gets a question back.
+**Status:** complete. Tested in Revit 2025 (Viewer mode) with 24 unattended in-Revit checks, 397 unit tests and a
+65-case eval set; fully offline.
+
+![A code question answered from the local index, with the section's text and source page](docs/code-citation.png)
 
 ## Design
 
@@ -24,6 +21,17 @@ Two processes, so no AI, MCP or web library ever loads into Revit:
 | `RevitBimAiAgent.csproj` | Revit | The pane, the Revit API calls and the named-pipe server |
 | `Protocol/` | Both | The messages the two exchange; no packages |
 | `AgentHost/` | Its own process | The local model client, the MCP server and the code search; listens on `127.0.0.1` only |
+
+```
+ Revit 2025 process                              Agent Host process (no Revit API)
+┌──────────────────────────────┐  named pipe   ┌──────────────────────────────────────────┐
+│ Agent pane (WPF)             │◄─────────────►│ Agent loop: router → tool shortlist →    │
+│ Revit API calls through one  │  current user │ local model (Ollama, localhost:11434)    │
+│ ExternalEvent; ChangePlan    │  only         │ MCP server: the same tools for the pane, │
+│ previews (DirectContext3D)   │               │ HTTP on 127.0.0.1 and stdio              │
+└──────────────────────────────┘               │ Code search: SQLite FTS5 + embeddings    │
+                                               └──────────────────────────────────────────┘
+```
 
 ## Build and load
 
@@ -41,6 +49,13 @@ per unsigned add-in whether to load it; choose **Always Load**.
 The host alone: `AgentHost\RevitBimAiAgent.AgentHost.exe --version`.
 
 ## Use
+
+Install the models in Ollama first (nothing is downloaded by the add-in):
+
+```
+ollama pull qwen3:8b             # the default chat model
+ollama pull nomic-embed-text     # embeddings for the code index
+```
 
 Click **Agent Pane** to open the pane; it starts the Agent Host, which talks to Revit over a named pipe
 that only your Windows user can open, and loads the model so the first answer doesn't wait. Ask, for
@@ -99,6 +114,12 @@ AgentHost\RevitBimAiAgent.AgentHost.exe --stdio                # for clients tha
 | Resources | `revit://model/summary`, `revit://levels`, `revit://grids`, `revit://selection`, `code://section/{number}` (JSON) |
 | Prompts | `explain_code_section` (a section number), `qa_this_view` |
 
+To try the tools from MCP Inspector, start the host with `--http`, then run
+`npx @modelcontextprotocol/inspector` and connect to `http://127.0.0.1:5281/mcp` (transport: Streamable HTTP).
+A change asked for there appears in the pane and waits for Apply.
+
+![A change previewed in the view and in the pane before Apply](docs/change-preview.png)
+
 Lists return at most 50 rows with the total count. Lengths are in millimetres; values as Revit shows them
 are in the model's units.
 
@@ -123,3 +144,18 @@ index and an embedding per chunk from the installed Ollama embedding model; `--i
 elsewhere, and every mode takes the same option). For about 7,000 chunks it takes about 2 minutes and
 50 MB. A search ranks by keywords (BM25) and by meaning (embeddings) and merges the two (reciprocal rank
 fusion); without Ollama it falls back to keywords and says so.
+
+## Evals
+
+65 cases (read 20, change 15, code question 10, code check 10, ambiguous 5, out of scope 5) run the real agent
+against snapshots of the sample models and the real code index, no Revit needed. Six installed models were compared;
+the default, `qwen3:8b`, was chosen for speed with accuracy above the 85% target:
+
+| Model | Correct | Tool choice and arguments | Median answer | First token |
+|-------|---------|---------------------------|---------------|-------------|
+| qwen3:8b (default) | 62/65 (95%) | 54/56 (96%) | 3.2 s | 2.1 s |
+| gemma4:12b | 65/65 (100%) | 95% | 4.9 s | 4.1 s |
+| llama3.1:8b | 39/65 (60%) | 80% | | |
+
+The router's JSON-schema output is what makes the 8B model route reliably (without it: 58%); the tool shortlist
+adds about 8 points. Times were measured on an NVIDIA GeForce RTX 3060 (12 GB) with nothing else using it (report of 2026-11-20); accuracy is from the final code (2026-11-25).
