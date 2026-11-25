@@ -90,17 +90,31 @@ public static class ToolCatalog
 
     /// <summary>
     /// The tools offered to the loop: the router's picks that the intent allows, topped up from the intent's own
-    /// list (its most useful tools first) to at most <see cref="MaxShortlist"/>.
+    /// list (its most useful tools first) to at most <see cref="MaxShortlist"/>. When the user's words name the
+    /// selection (<paramref name="scopeHint"/> "selection", see <see cref="ScopeHint"/>), get_selection is always
+    /// offered if the intent allows it: without it the model can't learn the selected ids (in Revit, "the Comments
+    /// of the selected door" routed to six read tools without it, and the model gave no answer).
     /// </summary>
-    public static string[] Shortlist(RouterDecision decision)
+    public static string[] Shortlist(RouterDecision decision, string? scopeHint = null)
     {
         IReadOnlyList<string> allowed = Allowed(decision.Intent);
-        return decision.Tools
+        List<string> tools = decision.Tools
             .Where(allowed.Contains)
             .Concat(allowed)
             .Distinct(StringComparer.Ordinal)
             .Take(MaxShortlist)
-            .ToArray();
+            .ToList();
+        if (scopeHint == "selection" && allowed.Contains(ToolNames.GetSelection) && !tools.Contains(ToolNames.GetSelection))
+        {
+            if (tools.Count == MaxShortlist)
+            {
+                tools.RemoveAt(tools.Count - 1);
+            }
+
+            tools.Add(ToolNames.GetSelection);
+        }
+
+        return [.. tools];
     }
 
     /// <summary>

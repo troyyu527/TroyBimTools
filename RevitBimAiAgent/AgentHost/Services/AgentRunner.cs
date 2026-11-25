@@ -132,7 +132,7 @@ public sealed class AgentRunner
 
         var clock = Stopwatch.StartNew();
         (RouterDecision decision, bool parsed) = await new Router(Chat, Techniques.RouterSchema).RouteAsync(context, history, cancellationToken).ConfigureAwait(false);
-        string[] shortlist = Techniques.Shortlist || ToolCatalog.Allowed(decision.Intent).Count == 0 ? ToolCatalog.Shortlist(decision) : [.. _tools.Select(t => t.Name)];
+        string[] shortlist = Techniques.Shortlist || ToolCatalog.Allowed(decision.Intent).Count == 0 ? ToolCatalog.Shortlist(decision, ScopeHint.From(text)) : [.. _tools.Select(t => t.Name)];
         string route = parsed ? decision.Intent.ToString() : $"{decision.Intent} (the router's answer was unreadable; default route)";
         await emit(new AgentEvent(AgentEventKinds.Route, route, shortlist, Ms: clock.ElapsedMilliseconds)).ConfigureAwait(false);
         _log?.Info($"Route: {route}; tools {string.Join(", ", shortlist)} ({clock.ElapsedMilliseconds} ms)");
