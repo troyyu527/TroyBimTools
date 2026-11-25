@@ -252,6 +252,7 @@ public sealed class AgentRunner
         List<ChatMessage> messages = [new(ChatRole.System, SystemPrompts.Agent(context)), .. history];
         int calls = 0;
         bool retried = false, nudged = false, citeNudged = false;
+        string? lastFailure = null;
 
         // Each round is one model call; past the limit the model is offered no tools, so it has to answer
         for (int round = 0; round <= MaxToolCalls + 1; round++)
@@ -298,6 +299,13 @@ public sealed class AgentRunner
                     messages.Add(new ChatMessage(ChatRole.Assistant, final));
                     messages.Add(new ChatMessage(ChatRole.User, CiteNudge));
                     continue;
+                }
+
+                // After a failed tool qwen3:8b may go quiet even when nudged (in Revit: "no level 5th Floor"): the user
+                // then sees what failed instead of a bare "no answer"
+                if (final.Length == 0 && lastFailure is not null)
+                {
+                    return new AgentEvent(AgentEventKinds.Question, $"{lastFailure} Please say which to use, or rephrase the request.");
                 }
 
                 return final.Length == 0 ? new AgentEvent(AgentEventKinds.Error, "The model gave no answer. Try asking again.")
@@ -354,6 +362,7 @@ public sealed class AgentRunner
                     code.Add(call.Name, result, failed);
                 }
 
+                lastFailure = failed ? FailureText(result) : null;
                 await emit(new AgentEvent(AgentEventKinds.ToolResult, Tool: call.Name, Detail: Shorten(result), Ms: ms, Failed: failed)).ConfigureAwait(false);
                 messages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(call.CallId, result)]));
             }
@@ -399,6 +408,28 @@ public sealed class AgentRunner
         string last = end < 0 ? "" : text[(end + 1)..].Trim();
         return last.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(last,
             @"^(would you like|do you want|shall i|should i|want me to|can i help|is there anything)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    /// <summary>A failed tool's message for the user: without the SDK's "An error occurred invoking 'x': " or "Error: ".</summary>
+    internal static string FailureText(string result)
+    {
+        string text = System.Text.RegularExpressions.Regex.Replace(result.Trim(), @"^(An error occurred invoking '[^']*':\s*|Error:\s*)", "");
+        if (text.StartsWith('{'))
+        {
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(text);
+                if (doc.RootElement.TryGetProperty("error", out JsonElement error) && error.ValueKind == JsonValueKind.String)
+                {
+                    text = error.GetString()!;
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        return text.EndsWith('.') || text.EndsWith('?') ? text : text + ".";
     }
 
     private static bool IsError(string json)

@@ -155,11 +155,47 @@ public static class GridMath
             }
         }
 
+        // "5th floor", "fifth floor", "floor 5" ↔ "Fifth Level" (in Revit: the user's "5th floor to the roof" found no level
+        // and the model gave up without a word)
+        if (StoreyNumber(wanted) is int storey)
+        {
+            LevelInfo[] same = levels.Where(l => StoreyNumber(l.Name) == storey).ToArray();
+            if (same.Length == 1)
+            {
+                return same[0];
+            }
+        }
+
         string[] near = levels.Select(l => l.Name)
             .Where(n => n.Contains(wanted, StringComparison.OrdinalIgnoreCase) || Distance(n.ToLowerInvariant(), wanted.ToLowerInvariant()) <= 1)
             .Take(8).ToArray();
-        throw new InvalidOperationException(
-            $"There is no level \"{wanted}\"." + (near.Length > 0 ? $" Did you mean {string.Join(", ", near)}?" : " list_levels shows the levels."));
+        string[] all = levels.OrderBy(l => l.ElevationMm).Select(l => l.Name).ToArray();
+        throw new InvalidOperationException($"There is no level \"{wanted}\"." + (
+            near.Length > 0 ? $" Did you mean {string.Join(", ", near)}?"
+            : all.Length <= 40 ? $" The levels are: {string.Join(", ", all)}."
+            : " list_levels shows the levels."));
+    }
+
+    private static readonly string[] Ordinals =
+        ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+         "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth"];
+
+    /// <summary>
+    /// The storey a level name or a user's words give: "5th floor", "Fifth Level", "Level 5", "floor 5", "L5" → 5; null
+    /// without a floor/level word or with more than one number ("L1 - Block 43").
+    /// </summary>
+    public static int? StoreyNumber(string text)
+    {
+        string t = text.Trim().ToLowerInvariant();
+        bool storeyWord = Regex.IsMatch(t, @"\b(floor|level|storey|story)\b") || Regex.IsMatch(t, @"^l\d+$");
+        if (!storeyWord)
+        {
+            return null;
+        }
+
+        List<int> numbers = Regex.Matches(t, @"\d+").Select(m => int.Parse(m.Value)).ToList();
+        numbers.AddRange(Regex.Matches(t, @"[a-z]+").Select(m => Array.IndexOf(Ordinals, m.Value)).Where(i => i >= 0).Select(i => i + 1));
+        return numbers.Count == 1 ? numbers[0] : null;
     }
 
     /// <summary>One intersection named as two grids: "C-3", "C/3", "C x 3", "C3".</summary>
