@@ -5,6 +5,8 @@ number, name and parameters, with the listed views placed on it. Every row is ch
 **before anything changes**; the batch can be undone; the sheets can then be exported to PDF and DWG.
 Part of [Troy BIM Tools](../README.md).
 
+![A 108-row sheet list validated against the project before any sheet is made](docs/sheet-list.png)
+
 ## Build and load
 
 Requires Revit 2025 and the .NET 8 SDK or newer. Close Revit first (it locks the add-in DLL), then:

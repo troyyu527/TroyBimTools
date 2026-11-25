@@ -5,6 +5,8 @@ in (a PM, procurement, a consultant), then imports the workbook back. It shows *
 before anything changes**, and applies only the changes you tick, as **one undoable action**. No Excel
 installation is needed. Part of [Troy BIM Tools](../README.md).
 
+![The import preview: every difference listed before anything changes in Revit](docs/import-preview.png)
+
 ## Build and load
 
 Requires Revit 2025 and the .NET 8 SDK or newer. Close Revit first (it locks the add-in DLL), then:

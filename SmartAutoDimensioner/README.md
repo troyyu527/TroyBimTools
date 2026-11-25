@@ -5,6 +5,8 @@ columns to their grids, and doors and windows along their walls. It uses real ge
 what it created so a rerun replaces only its own dimensions, and one Undo removes a run.
 Part of [Troy BIM Tools](../README.md).
 
+![Dimension strings placed on a Snowdon Towers floor plan in one Run](docs/close-up.png)
+
 ## Build and load
 
 Requires Revit 2025 and the .NET 8 SDK or newer. Close Revit first (it locks the add-in DLL), then:

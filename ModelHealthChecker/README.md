@@ -6,6 +6,8 @@ leave **Live** on). Part of [Troy BIM Tools](../README.md).
 
 No AI is involved: every issue comes from a fixed rule or a built-in check, and the score is a formula.
 
+![Issues colored in the view by severity, with the results pane and health score](docs/colors-in-view.png)
+
 ## Build and load
 
 Requires Revit 2025 and the .NET 8 SDK or newer. Close Revit first (it locks the add-in DLL), then:
