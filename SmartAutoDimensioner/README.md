@@ -27,7 +27,7 @@ the view; **Refresh** reads the active view.
 
 | Part of the pane | What it does |
 |------------------|--------------|
-| **Targets** | Doors, windows, structural columns, grids, walls and structural framing, with how many are visible in the view. Only ticked targets are dimensioned, and only they can be picked. Structural framing starts unticked (beams are close together and crowd the strings) |
+| **Targets** | Doors, windows, structural columns, grids, walls and structural framing, with how many are visible in the view. Only ticked targets are dimensioned, and only they can be picked. Walls and structural framing start unticked (wall strings and close beams crowd a whole-plan run); tick them when you want them |
 | **Dimension type** | The project's own linear dimension types (arc length types left out); starts on the project's default. The tool never creates a type |
 | **Offset** | Distance from the elements on paper, 1/16" to 1"; the model distance is this × the view scale. **Live:** moving it moves the tool's dimensions already in the view (each move is one Undo) |
 | **Scope: Pick… / Clear** | Click elements of the ticked targets, then **Finish** in the options bar (Cancel keeps the earlier picks). The selection shows orange while you pick, and Revit's own color again afterwards. Click a selected element again to deselect it. Pick… starts from your current picks. Run then dimensions only those. **Clear** goes back to every visible element |

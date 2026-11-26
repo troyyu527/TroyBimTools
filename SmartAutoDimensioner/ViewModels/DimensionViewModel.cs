@@ -48,7 +48,7 @@ public partial class DimensionViewModel : ObservableObject
     private bool _doWindows = true;
 
     [ObservableProperty]
-    private bool _doWalls = true;
+    private bool _doWalls; // off by default: wall strings crowd a whole-plan run (user, 2026-11-25)
 
     [ObservableProperty]
     private bool _doFraming; // off by default: beams are close together and crowd the strings (user, 2026-11-16)
