@@ -13,7 +13,7 @@ offline AI assistant inside Revit.
 | `AutoSheetGenerator/` | Creates sheets with title blocks and views from a list, and exports PDF/DWG |
 | `SmartAutoDimensioner/` | Places dimension strings for grids, walls and openings in the active view |
 | `BimHealthCloud/` | Web app: upload a model, view it in 3D and check it in the cloud with Design Automation |
-| `RevitBimAiAgent/` | An offline AI assistant in Revit: a local model, the project's own MCP server, and every change previewed before it is applied (in progress) |
+| `RevitAiAgent/` | An offline AI assistant in Revit: a local model, the project's own MCP server, and every change previewed before it is applied (in progress) |
 | `Common/` | Code shared by the add-ins |
 
 ## Build
